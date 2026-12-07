@@ -28,6 +28,7 @@ MANIFEST
 
 # version files
 _version.py
+skycam_utils/version.py
 
 # PyInstaller
 #  Usually these files are written by a python script from a template

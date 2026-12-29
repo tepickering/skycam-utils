@@ -47,7 +47,13 @@ See the [installation guide](https://skycam-utilities.readthedocs.io/en/latest/i
 for optional dependency groups and the external tools (`astrometry.net`, `redis`)
 that some features require.
 
+## Citing
+
+Releases are archived on [Zenodo](https://zenodo.org). Citation metadata is in
+[CITATION.cff](CITATION.cff); GitHub's "Cite this repository" button formats it.
+
 ## License
 
 This project is Copyright (c) T. E. Pickering and licensed under the terms of
-the BSD 3-Clause license. See the `licenses/` folder for details.
+the BSD 3-Clause license. See [LICENSE](LICENSE), and the `licenses/` folder for
+the license of the package template it is based on.

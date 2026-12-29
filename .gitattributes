@@ -8,3 +8,8 @@
 *.fits binary
 *.fits.gz binary
 *.fits.bz2 binary
+
+# Fill in .git_archival.txt in `git archive` output, which is what GitHub's
+# release tarballs and Zenodo's copies are, so setuptools_scm can find the
+# version there without a .git directory.
+.git_archival.txt export-subst

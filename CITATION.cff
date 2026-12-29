@@ -1,0 +1,23 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it using the metadata below."
+type: software
+title: "skycam_utils: utilities for analyzing all-sky camera data"
+abstract: >-
+  Tools for calibrating and analyzing images from the MMT Observatory's all-sky
+  cameras: a distortion-corrected altitude/azimuth WCS, fixed-position star
+  photometry, calibrated night-sky surface brightness, cloud-extinction maps,
+  keograms, and resumable processing of whole nights and multi-year archives.
+authors:
+  - family-names: Pickering
+    given-names: "T. E."
+    affiliation: "MMT Observatory"
+version: 1.0.0
+license: BSD-3-Clause
+repository-code: "https://github.com/tepickering/skycam-utils"
+url: "https://skycam-utilities.readthedocs.io/"
+keywords:
+  - astronomy
+  - all-sky camera
+  - night-sky brightness
+  - atmospheric extinction
+  - photometry

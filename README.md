@@ -2,6 +2,7 @@
 
 [![CI](https://github.com/tepickering/skycam-utils/actions/workflows/pytest.yml/badge.svg)](https://github.com/tepickering/skycam-utils/actions/workflows/pytest.yml)
 [![Documentation Status](https://readthedocs.org/projects/skycam-utilities/badge/?version=latest)](https://skycam-utilities.readthedocs.io/en/latest/?badge=latest)
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25772683.svg)](https://doi.org/10.5281/zenodo.25772683)
 [![Powered by Astropy](http://img.shields.io/badge/powered%20by-AstroPy-orange.svg?style=flat)](http://www.astropy.org)
 
 `skycam_utils` is an MMT-Observatory utility package for analyzing all-sky

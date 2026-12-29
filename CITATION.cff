@@ -11,6 +11,7 @@ authors:
   - family-names: Pickering
     given-names: "T. E."
     affiliation: "MMT Observatory"
+    orcid: "https://orcid.org/0000-0002-9427-5448"
 version: 1.0.0
 license: BSD-3-Clause
 repository-code: "https://github.com/tepickering/skycam-utils"

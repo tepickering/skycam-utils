@@ -104,8 +104,8 @@ described below. The reusable DataFrame helper is
 with Kasten–Young airmass :math:`X`, a single achromatic extinction term
 ``ALCOR_AIRMASS_TERM`` :math:`k = 0.40` mag/airmass, the clear-night altitude
 flat :math:`F_b` (``flat_*``; see `The altitude flat`_), per-band ``ZP`` and
-colour coefficient :math:`c` from the time-indexed ``ALCOR_ZEROPOINTS`` table
-(resolved by :func:`~skycam_utils.alcor.alcor_zeropoint`), and the aperture
+colour coefficient :math:`c` from the ``ALCOR_ZEROPOINTS`` table plus the
+camera's nightly throughput (``zp_*``; see `Throughput`_; resolved by :func:`~skycam_utils.alcor.alcor_zeropoint`), and the aperture
 blending term :math:`\beta_b \le 0` (``blend_*``; see `Aperture blending`_).
 The blend term is subtracted only from the *reference*, so ``cal_*`` stays the
 measured, blended light. The channel→catalog mapping is **G→V**, **R→R**
@@ -166,23 +166,44 @@ The shipped zeropoints are:
      - 15.331 / −0.022
      - 14.961 / +0.415
      - de-blended refit
-   * - 2026-10-15
-     - 14.618 / −0.285
-     - 15.429 / −0.013
-     - 15.058 / +0.422
-     - de-blended fit of 2026-10-14
 
-The nearest epoch to a frame is used. The two original epochs (2024-09 and
-2026-05) agree to ~0.03 mag, mirroring the geometric stability documented in
-:doc:`wcs_calibration`, but **that is a statement about those two dates, not
-the time between them**: the instrument's throughput wanders by ~0.1 mag
-over months — the observer attributes it to the acrylic dome being washed and
-then re-soiling — and 2026-10-15 sits ~0.1 above May in every band for that
-reason. Within 2026-08..10 the G level moves by ~0.07 from night to night under
-a single epoch (2026-08-16 reads +0.09 under the October zeropoints). Absolute
-``cal_*`` / ``ext_*`` therefore carry a slowly-varying error up to ~0.1 mag;
-grade a night against its neighbours rather than against zero. A
-time-dependent zeropoint is the real fix and is not yet in place.
+The 2024-09-05 entry applies to frames from before 2025. From 2025-01-01 on,
+the 2026-05-19 entry is the reference and the camera's **throughput** at the time
+of the frame is added to it.
+
+Throughput
+==========
+
+The camera's sensitivity wanders by ~0.1 mag: it fades over weeks and jumps
+back, often after wet weather, as an acrylic dome that gets dirty and is washed
+by rain would. The change is the same in all three bands to ~0.01 mag.
+``data/alcor_throughput.csv`` holds its measured value for every clear night,
+and :func:`~skycam_utils.alcor.alcor_zeropoint` interpolates between them, after
+taking the median of the nights within 5 days (at least 3 nights). After the
+last night in the table the last value is held.
+
+Each night is measured on 33 isolated, constant stars, using only frames with
+the Moon down. Haze has to be kept out of it, because calibrating haze away
+would erase real extinction. The two separate by airmass: haze dims low stars
+more than high ones, dirt on the dome dims all of them alike. A straight line in
+airmass per night gives both, and the night-to-night changes at airmass 1.25
+turn out to be nearly all haze. The haze-free part repeats to ~0.007 mag between
+consecutive nights.
+
+On 16 clear nights from 2025-01 to 2026-12, the median ``ext_g`` of all
+extinction stars scatters by 0.009 mag about the trend with each night's haze,
+against 0.052 mag with the fixed zeropoints used before. ``ext_*`` still
+contains real haze: it is measured against 0.40 mag/airmass, so the clearest
+winter nights read about −0.05 and hazy June nights up to +0.08.
+
+Update the table with new nights from the archive products, then commit it::
+
+    alcor_throughput_table /path/to/skycam_products
+
+Left alone, the error grows to ~0.03 mag in about a month. Photometry records
+the zeropoint it used in ``zp_*``. CSVs without those columns predate the table,
+and :func:`~skycam_utils.alcor.alcor_extinction_stars` recalibrates them;
+sky-brightness values in older ``sky_brightness.csv`` files are not updated.
 
 Aperture blending
 =================

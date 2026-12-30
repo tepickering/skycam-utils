@@ -148,9 +148,8 @@ On a clear night a map reads ~0 everywhere: on 2026-10-14 the medians were
 about −0.01, the zenith about 0.00, and the MMT pointing (az 298°, alt 43°)
 −0.06 to −0.01.
 
-The absolute level, though, carries the instrument's slowly varying throughput
-error. It is up to ~0.1 mag over months and ~0.07 within 2026-08..10 (see the
-zeropoint notes in :doc:`photometry`). That is
-larger than the ~0.05 mag that separates a clear night from thin cloud, so
-judge a map's *structure*, and its level against neighbouring nights, before
+The camera's throughput is corrected night by night (see `Throughput` in
+:doc:`photometry`), to ~0.02 mag when the throughput table is current. What is
+left at the level of a few hundredths is mostly real haze, which varies with the
+season. Judge a map's *structure*, and its level against neighbouring nights, before
 reading anything into a uniform offset of a few hundredths.

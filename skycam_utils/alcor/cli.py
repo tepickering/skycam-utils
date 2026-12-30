@@ -26,6 +26,7 @@ from .io import alcor_proc_fits
 from .photometry import (
     _default_alcor_photometry_check_plot_output, alcor_star_photometry
 )
+from .throughput import update_alcor_throughput_table
 from .display import plot_alcor_fits
 from .skybright import (
     alcor_sky_brightness_fits, plot_alcor_sb_summary,
@@ -1135,3 +1136,26 @@ def create_horizon_mask_cli():
         und_mincount=args.und_mincount, rim_alt=args.rim_alt,
         rod_area_min=args.rod_area_min, log=log)
     print(out)
+
+
+def alcor_throughput_table_cli():
+    """Command-line entry point: update the packaged throughput table."""
+    parser = argparse.ArgumentParser(
+        description="Measure the camera's nightly throughput from archived photometry "
+                    "and update the table alcor_zeropoint interpolates. By default only "
+                    "nights after the table's last one are measured.")
+    parser.add_argument("products_dir", help="alcor_process_archive output directory.")
+    parser.add_argument("-o", "--output", default=None,
+                        help="Table to update (default: $ALCOR_THROUGHPUT_FILE or the packaged one).")
+    parser.add_argument("--start", default=None, metavar="YYYY-MM-DD", help="First night to measure.")
+    parser.add_argument("--end", default=None, metavar="YYYY-MM-DD", help="Last night to measure.")
+    parser.add_argument("--rebuild", action="store_true",
+                        help="Re-measure every night in range instead of only new ones.")
+    parser.add_argument("--workers", type=int, default=4, help="Parallel readers (default: 4).")
+    parser.add_argument("--quiet", action="store_true", help="Print only the summary.")
+    args = parser.parse_args()
+    log = None if args.quiet else (lambda message: print(message, file=sys.stderr))
+    path, table, new = update_alcor_throughput_table(
+        args.products_dir, output=args.output, start=args.start, end=args.end,
+        rebuild=args.rebuild, workers=args.workers, log=log)
+    print(f"{path}: {len(new)} night(s) measured, {len(table)} in the table")

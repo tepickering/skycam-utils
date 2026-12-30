@@ -17,8 +17,7 @@ from .config import (
     ALCOR_NONLINEAR_THRESHOLD, ALCOR_REGISTER_BOX, ALCOR_REGISTER_MAX_SHIFT,
     ALCOR_REGISTER_MIN_ALTITUDE, ALCOR_REGISTER_MIN_SNR,
     ALCOR_REGISTER_MIN_STARS, ALCOR_REGISTER_VMAG, ALCOR_SATURATION,
-    ALCOR_ZEROPOINTS,
-    ALCOR_ZEROPOINT_BANDS, _GAUSS_MIN_CHANNEL_PIXELS, _GAUSS_MIN_LUM_PIXELS
+    ALCOR_ZEROPOINT_BANDS, _zeropoint_arrays, alcor_zeropoint, _GAUSS_MIN_CHANNEL_PIXELS, _GAUSS_MIN_LUM_PIXELS
 )
 from .timeutils import _alcor_frame_time, _filename_ut_datetime, _sun_altitude
 from .catalogs import (
@@ -451,36 +450,18 @@ def _zeropoint_row_params(df, time):
     """
     Per-row ``(zp, color_coeff)`` arrays for each band.
 
-    The zeropoint epoch is resolved from ``time`` when given, else per row from
-    an ``OBSTIME`` column when present, else the most recent epoch. Returns
-    ``(zp, color)`` where each is a ``{band: ndarray}`` aligned to ``df``'s rows.
+    The time is ``time`` when given, else per row from an ``OBSTIME`` column when
+    present, else the latest zeropoint applies. Returns ``(zp, color)`` where each
+    is a ``{band: ndarray}`` aligned to ``df``'s rows.
     """
     n = len(df)
-    epoch_jds = np.array([Time(z["epoch"], scale="utc").jd
-                          for z in ALCOR_ZEROPOINTS])
-    if time is not None:
-        row_jd = np.full(n, Time(time).jd)
-    elif n and "OBSTIME" in df.columns:
-        row_jd = Time(np.asarray(df["OBSTIME"], dtype="datetime64[ns]")).jd
-        row_jd = np.atleast_1d(np.asarray(row_jd, dtype=float))
-    else:
-        row_jd = np.full(n, epoch_jds.max())
-    # nearest epoch per row; iterate ascending jd so a tie resolves to the more
-    # recent epoch (matching alcor_zeropoint / alcor_calibration).
-    pick = np.zeros(n, dtype=int)
-    best = np.full(n, np.inf)
-    for k in np.argsort(epoch_jds):
-        dist = np.abs(row_jd - epoch_jds[k])
-        take = dist <= best
-        pick[take] = k
-        best[take] = dist[take]
-    zp, color = {}, {}
-    for band in ALCOR_ZEROPOINT_BANDS:
-        zp_vals = np.array([z[band]["zp"] for z in ALCOR_ZEROPOINTS])
-        cc_vals = np.array([z[band]["color_coeff"] for z in ALCOR_ZEROPOINTS])
-        zp[band] = zp_vals[pick]
-        color[band] = cc_vals[pick]
-    return zp, color
+    if time is None and n and "OBSTIME" in df.columns:
+        jd = Time(np.asarray(df["OBSTIME"], dtype="datetime64[ns]")).jd
+        zp, color, _, _ = _zeropoint_arrays(jd)
+        return zp, color
+    params = alcor_zeropoint(time)
+    return ({band: np.full(n, params[band]["zp"]) for band in ALCOR_ZEROPOINT_BANDS},
+            {band: np.full(n, params[band]["color_coeff"]) for band in ALCOR_ZEROPOINT_BANDS})
 
 
 
@@ -512,13 +493,14 @@ def alcor_calibrate_photometry(df, time=None, blend=True, flat=True,
         measured, blended light. ``blend=False`` (or no ``azimuth`` column)
         writes zeros and reproduces the old, blended ``ext_*``.
     ``flat_{band}``
-        the altitude flat that was subtracted (0 with ``flat=False``). Its
-        presence also marks the row as calibrated by this version, which is how
-        :func:`alcor_extinction_stars` recognises older CSVs to recalibrate.
+        the altitude flat that was subtracted (0 with ``flat=False``).
+    ``zp_{band}``
+        the zeropoint applied, including the camera's throughput at that time.
+        Its presence also marks the row as calibrated by this version, which is
+        how :func:`alcor_extinction_stars` recognises older CSVs to recalibrate.
 
-    Zeropoints come from :func:`alcor_zeropoint`; the epoch is resolved from
-    ``time`` when given, else per row from an ``OBSTIME`` column when present,
-    else the most recent epoch. Star names come from a ``name`` column when
+    Zeropoints come from :func:`alcor_zeropoint` at ``time`` when given, else per
+    row from an ``OBSTIME`` column when present, else the latest one. Star names come from a ``name`` column when
     present, else the index. ``B-V`` and the catalog Johnson R/V/B are looked up
     by name (channel->catalog G->V, R->R, B->B); stars absent from the catalog or
     lacking the needed color get ``nan`` -- except that a colour-flat band (see
@@ -578,6 +560,7 @@ def alcor_calibrate_photometry(df, time=None, blend=True, flat=True,
             df[f"ext_{band}{suffix}"] = cal - (catmag[band] + terms[band])
         df[f"blend_{band}"] = terms[band]
         df[f"flat_{band}"] = alt_flat
+        df[f"zp_{band}"] = zp[band]
     return df
 
 

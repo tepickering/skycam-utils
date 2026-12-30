@@ -63,4 +63,5 @@ Per-epoch and per-date calibration data ship inside the package
 catalogs, the bad-pixel masks (``data/badpix/``), and the horizon masks
 (``data/horizon/``). The Alcor *geometry* and *photometric* constants live in
 the time-indexed ``ALCOR_CALIBRATIONS`` and ``ALCOR_ZEROPOINTS`` tables in
-:mod:`skycam_utils.alcor` and are resolved automatically by frame epoch.
+:mod:`skycam_utils.alcor` and are resolved automatically by frame epoch, and the
+camera's nightly throughput is in ``data/alcor_throughput.csv``.

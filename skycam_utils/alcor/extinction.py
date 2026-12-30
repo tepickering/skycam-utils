@@ -196,16 +196,15 @@ def alcor_extinction_stars(df, band="g", method="ap",
     false *negative* extinction -- or, if fully hidden, a false lost star.
     ``None`` disables the cut; ``0`` drops only stars on not-sky pixels.
 
-    Photometry written before the altitude flat (no ``flat_<band>`` column,
-    which includes everything from before the aperture-blending correction) is
-    recalibrated here first, so a map from an old CSV gets the current
-    zeropoints, blend term and flat together -- mixing them with an old ``ext_*``
-    would be off by up to ~0.15 mag at low altitude. CSVs from before the blend
+    Photometry written before the time-dependent zeropoint (no ``zp_<band>``
+    column, which includes everything from before the altitude flat and the
+    aperture-blending correction) is recalibrated here first, so a map from an
+    old CSV gets the current zeropoints, blend term and flat together. CSVs from before the blend
     correction were also measured without frame registration, so their blend
     terms assume a centred aperture that may have sat 1-2 px off; re-measure the
     frames for the exact value.
     """
-    legacy = (f"flat_{band}" not in df.columns and "altitude" in df.columns
+    legacy = (f"zp_{band}" not in df.columns and "altitude" in df.columns
               and any(c.startswith(f"cal_{band}") for c in df.columns))
     if legacy:
         df = alcor_calibrate_photometry(df)

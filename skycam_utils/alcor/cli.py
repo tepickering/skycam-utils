@@ -817,7 +817,7 @@ def alcor_star_photometry_cli():
                         help="Faintest V magnitude to measure.")
     parser.add_argument("--no-register", action="store_true",
                         help="Do not register the frame: measure at the raw WCS "
-                             "positions (the image drifts 1-2 px over months).")
+                             "positions (the image moves by up to ~3 px).")
     parser.add_argument("--no-refraction", action="store_true",
                         help="Disable atmospheric refraction in the catalog Alt/Az transform.")
     parser.add_argument("--masks-dir", default=None,

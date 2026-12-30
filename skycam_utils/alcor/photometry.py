@@ -645,8 +645,8 @@ def alcor_star_photometry(filename, output_file=None, aperture_radius=4.0,
     or for stars lacking a catalog color.
 
     With ``register`` (the default) the frame is first registered: the fitted
-    geometry is stationary but the image drifts 1-2 px on the sensor over
-    months, so every aperture is shifted by the median centroid offset of the
+    geometry is stationary but the image moves by up to ~3 px on the sensor with
+    the humidity and temperature inside the housing, so every aperture is shifted by the median centroid offset of the
     frame's bright stars (:func:`_frame_registration`). It is one shift for the
     whole frame, so the photometry stays fixed-position -- a star behind cloud is
     still measured where it should be. The shift is recorded per row as

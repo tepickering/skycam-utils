@@ -201,10 +201,11 @@ ALCOR_EXT_HORIZON_MARGIN = 8.0
 
 # --- per-frame registration (alcor_star_photometry) -------------------------
 # The fitted geometry is stationary, but the image itself TRANSLATES on the
-# sensor by 1-2 px over months: bright-star centroids minus WCS predictions are
-# a pure shift, the same in every azimuth quadrant and stable to +-0.15 px over a
-# night, running dy -1.0 (2025-01) -> 0.0 (2026-05-18, the fitted epoch) -> +1.3
-# to +1.8 (2026-07..10), with dx ~ -0.1. A 4 px aperture still captures the star
+# sensor by up to ~3 px, following the humidity and temperature inside the
+# housing (claude_docs/scripts/frame_shift.py): bright-star centroids minus WCS
+# predictions are a pure shift, the same in every azimuth quadrant, running
+# dy -0.8 (2025-01) -> 0.0 (2026-05-18, the fitted epoch) -> +2.4 (mid-2026-11)
+# and changing by ~1 px within days at times. A 4 px aperture still captures the star
 # with that offset, but it changes which NEIGHBOURS fall inside, so the blend
 # correction cannot be right without it. Each frame is therefore registered: the
 # median centroid offset of its bright stars shifts every aperture.

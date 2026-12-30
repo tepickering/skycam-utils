@@ -33,10 +33,11 @@ Key behaviours:
 - **Daylight guard** — frames with the Sun above ``--sun-alt-max`` (−12° by
   default) are rejected with a warning and no CSV.
 - **Frame registration** — the fitted WCS parameters are stationary, but the
-  image itself *translates* on the sensor by 1–2 px over months (bright-star
-  centroids minus WCS predictions are a pure shift, the same in every azimuth
-  quadrant and stable to ±0.15 px within a night: ``dy`` ≈ −1.0 in 2025-01, 0.0
-  on 2026-05-18 — the fitted epoch — and +1.3 to +1.8 from 2026-07 on). Rather
+  image itself *translates* on the sensor by up to ~3 px, following the
+  humidity and temperature inside the camera housing (bright-star centroids
+  minus WCS predictions are a pure shift, the same in every azimuth quadrant:
+  ``dy`` ≈ −0.8 in 2025-01, 0.0 on 2026-05-18 — the fitted epoch — and +2.4 in
+  mid-2026-11, with changes of ~1 px within days). Rather
   than refit the WCS to chase it, every frame is registered: the median
   two-pass centroid offset of the ``V ≤ 4`` stars above alt 30° (~100 a frame)
   moves *all* apertures by one shift, so photometry stays fixed-position and a

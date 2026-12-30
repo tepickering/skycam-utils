@@ -121,7 +121,7 @@ def test_extinction_recalibrates_csvs_without_a_recorded_zeropoint():
         "altitude": 70.0, "azimuth": 180.0, "variable": False, "mag_g_ap": -10.5,
         "flux_g_ap": 1.0, "sat_g_ap": False})
     current = alcor_calibrate_photometry(df)
-    old = current.drop(columns=["zp_r", "zp_g", "zp_b"])
+    old = current.drop(columns=[c for c in current if c.startswith(("zp_", "expect_"))])
     old["ext_g_ap"] += 0.5
     kwargs = {"horizon_margin": None}
     want = alcor_extinction_stars(current, **kwargs)[0]["ext"].iloc[0]

@@ -43,6 +43,9 @@ ALCOR_NONLINEAR_THRESHOLD = 15000   # raw ADU; per-pixel non-linearity onset
 # exposure, so raw counts from a frame at a different EXPOSURE are scaled to this
 # reference before the zeropoint is applied (see plot_alcor_sky_brightness).
 ALCOR_CALIB_EXPTIME = 20.0   # seconds
+# ... and at this electronic gain (GAIN_ELE; ZWO units of 0.1 dB). Skywatch
+# lowered the gain under a bright Moon; omea holds it and shortens the exposure.
+ALCOR_CALIB_GAIN = 250.0
 
 # Sky-brightness saturation / strong-non-linearity ceiling: raw pixels at or
 # above this are clipped or badly non-linear. Lower than the 15-bit hard ceiling
@@ -175,9 +178,10 @@ ALCOR_EXT_FRAME_SHAPE = (1411, 1422)
 ALCOR_EXT_NFRAMES = 10
 ALCOR_EXT_CADENCE = 27.5          # s between frames, for labelling only
 
-# Instrumental-magnitude window free of BOTH end biases: brighter than -11
-# enters the CMOS non-linear regime, fainter than -9.5 picks up the faint-end
-# bias. See ALCOR_BRIGHT_CUT for the harder limit applied to cal_*/ext_*.
+# Window on the instrumental magnitude a star SHOULD have under a clear sky
+# (expect_*): brighter than -11 enters the CMOS non-linear regime, fainter than
+# -9.5 is too noisy. Never apply it to the measured magnitude, which favours
+# stars that scattered bright. See ALCOR_BRIGHT_CUT for the harder limit applied to cal_*/ext_*.
 ALCOR_EXT_MAG_WINDOW = (-11.0, -9.5)
 
 ALCOR_EXT_MIN_ALTITUDE = 20.0     # matches alcor_star_photometry's default

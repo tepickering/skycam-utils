@@ -25,17 +25,21 @@ How a map is built
 
 1. **Select stars** — :func:`~skycam_utils.alcor.alcor_extinction_stars`
    pools a block of per-frame ``*_phot.csv`` rows and keeps non-variable stars
-   above ``ALCOR_EXT_MIN_ALTITUDE`` (20°) whose instrumental magnitude lies in
-   ``ALCOR_EXT_MAG_WINDOW`` (−11.0 to −9.5). That window avoids both the
-   bright-star CMOS non-linearity and the faint-end bias. Stars within
+   above ``ALCOR_EXT_MIN_ALTITUDE`` (20°) whose *expected* clear-sky
+   instrumental magnitude (``expect_*``) lies in ``ALCOR_EXT_MAG_WINDOW``
+   (−11.0 to −9.5): faint enough to avoid the bright-star CMOS non-linearity,
+   bright enough to measure well. The measured magnitude is deliberately not
+   used. Near the noise it picks out stars that happened to scatter bright, which
+   reads as too little extinction. Stars within
    ``ALCOR_EXT_HORIZON_MARGIN`` (8 px) of not-sky in the
    :doc:`horizon mask <horizon_mask>` are dropped, both as measurements and as
    lost stars. Photometry is fixed-position, so a star behind the flagpole or a
    building is still "measured", and light from the obstruction makes it read
    too *bright*. On the clear 2026-10-14 night, stars on or near not-sky read
    0.15–0.2 mag more negative than stars at the same altitude clear of it.
-2. **Average the block** — each star's measurements are averaged over the
-   block (default ``ALCOR_EXT_NFRAMES`` = 10 frames, ~5 min). That number is
+2. **Average the block** — each star's light is averaged over the block, a
+   frame that missed the star counting as none, and converted to magnitudes
+   (default ``ALCOR_EXT_NFRAMES`` = 10 frames, ~5 min). That number is
    measured, not assumed. On a clear moonless night the scatter of block means
    follows the uncorrelated-noise line σ(1)/√N out to N ≈ 12, and has clearly
    departed from it by N = 30. It bottoms out near a ~0.02 mag per-star floor,
@@ -57,14 +61,13 @@ How a map is built
 **Non-detections are tracked separately as lower limits.** A star behind thick
 cloud has ``flux = 0``, so ``mag`` and ``ext`` are ``NaN``. Without special
 handling it would silently vanish exactly where extinction is highest. A star
-undetected for at least ``ALCOR_EXT_LOST_MIN_FRAMES`` frames of the block is
+that should be bright enough to see but is undetected for at least ``ALCOR_EXT_LOST_MIN_FRAMES`` frames of the block is
 instead recorded with ``detected = False`` and drawn as an open marker.
 
 The values that feed the map carry the full calibration from
 :doc:`photometry`: frame registration, the de-blended zeropoints, the aperture
 blending term, and the clear-night altitude flat. If a CSV was written before
-the flat existed (it has no ``flat_<band>`` column), it is recalibrated on
-read. That way a map from old photometry never mixes old and new terms. CSVs
+the ``expect_<band>`` column existed, it is recalibrated on read. That way a map from old photometry never mixes old and new terms. CSVs
 from before the blend correction were also measured without registration, so
 re-measure those frames for exact blend terms.
 
@@ -143,6 +146,13 @@ history lives in the movie.
 
 What a map can and cannot tell you
 ==================================
+
+Stars brighter than the window (expected −12 to −11) stay far above the noise
+even through cloud, so they check the maps independently. On eight blocks from
+2025-01-02 and 2025-01-03 with 0.1–1.9 mag of cloud, the maps agree with them to
+−0.06 to +0.04 mag. (Maps made before the selection used the expected magnitude
+read 0.03–0.25 mag too low there, and −0.1 to −0.3 mag under a bright Moon once
+exposure was corrected for.)
 
 On a clear night a map reads ~0 everywhere: on 2026-10-14 the medians were
 about −0.01, the zenith about 0.00, and the MMT pointing (az 298°, alt 43°)

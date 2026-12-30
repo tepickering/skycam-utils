@@ -89,6 +89,7 @@ from .frames import (  # noqa: F401
     ALCOR_FRAME_SUFFIXES,
     _alcor_frame_stem,
     _image_hdu,
+    _read_bz2_header,
     find_alcor_frames,
     read_alcor_frame,
     read_alcor_header,
@@ -311,7 +312,12 @@ from .archive import (  # noqa: F401
     night_last_modified,
     prune_night_jpegs,
 )
+from .recalibrate import (  # noqa: F401
+    alcor_recalibrate_archive,
+    alcor_recalibrate_night,
+)
 from .cli import (  # noqa: F401
+    alcor_recalibrate_archive_cli,
     alcor_proc_fits_cli,
     alcor_keogram_cli,
     plot_alcor_keogram_fits_cli,

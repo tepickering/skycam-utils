@@ -24,9 +24,10 @@ to be treated as observed brightnesses to compare directly with light pollution.
 
 The conversion chain has no free parameters:
 
-1. **Exposure-normalize** the raw counts to the calibration's 20 s reference
-   (``ALCOR_CALIB_EXPTIME``, read from the ``EXPOSURE`` header — counts are
-   linear in exposure).
+1. **Normalize** the raw counts to the calibration's 20 s and gain 250
+   (``ALCOR_CALIB_EXPTIME``, ``ALCOR_CALIB_GAIN``) from the ``EXPOSURE`` and
+   ``GAIN_ELE`` headers. Counts are linear in exposure, and each 80 steps of gain
+   are a factor of 2.5 (one magnitude).
 2. **Divide by the per-pixel solid angle**, computed *exactly from the WCS*
    (:func:`~skycam_utils.alcor._alcor_pixel_solid_angle`: the unit-vector
    Jacobian via finite differences). This captures both the ``ARC``
@@ -99,7 +100,7 @@ and pixels with raw G ``>= ALCOR_SB_SATURATION`` are blanked to ``NaN``; unlike
 the display renderer there is **no altitude floor** by default — every on-sky
 pixel keeps its calibrated value, and ``--horizon-mask`` is the only geometric
 masking. The header carries ``BUNIT = 'mag/arcsec2'`` plus provenance keywords
-(``ZP_G``, ``ZP_EPOCH``, ``THROUGHP``, ``EXPOSURE``, ``CALIBEXP``, ``SATLEVEL``, ``HORIZMSK``).
+(``ZP_G``, ``ZP_EPOCH``, ``THROUGHP``, ``EXPOSURE``, ``CALIBEXP``, ``GAIN_ELE``, ``CALIBGN``, ``SATLEVEL``, ``HORIZMSK``).
 The default output path replaces the input extension with ``_sb.fits``.
 
 See :doc:`reference/index` for the full :mod:`skycam_utils.alcor` API.

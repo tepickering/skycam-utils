@@ -43,6 +43,9 @@ ALCOR_NONLINEAR_THRESHOLD = 15000   # raw ADU; per-pixel non-linearity onset
 # exposure, so raw counts from a frame at a different EXPOSURE are scaled to this
 # reference before the zeropoint is applied (see plot_alcor_sky_brightness).
 ALCOR_CALIB_EXPTIME = 20.0   # seconds
+# ... and at this electronic gain (GAIN_ELE; ZWO units of 0.1 dB). Skywatch
+# lowered the gain under a bright Moon; omea holds it and shortens the exposure.
+ALCOR_CALIB_GAIN = 250.0
 
 # Sky-brightness saturation / strong-non-linearity ceiling: raw pixels at or
 # above this are clipped or badly non-linear. Lower than the 15-bit hard ceiling

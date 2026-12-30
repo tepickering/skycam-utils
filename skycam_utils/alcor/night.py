@@ -18,7 +18,7 @@ from .config import (
     ALCOR_SB_BEST_MIN_ALTITUDE, ALCOR_SB_TARGETS
 )
 from .timeutils import (
-    _alcor_frame_calibration, _alcor_frame_time, _read_frame_exposure,
+    _alcor_frame_calibration, _alcor_frame_time, _read_frame_settings,
     select_dark_frames
 )
 from .wcs import build_alcor_wcs
@@ -100,7 +100,7 @@ def _process_night_frame(task):
     memmap slot (bad-pixel repair would erase the very pixels the stack exists to
     track), and the repaired cube feeds star photometry, the surface-brightness
     map, and the raw RGB keogram column. Returns
-    ``(index, values, column, rgb_column, exposure, stacked, error)``; on failure
+    ``(index, values, column, rgb_column, settings, stacked, error)``; on failure
     the values and columns are NaN and ``error`` is the message, so one bad frame
     does not abort the night.
 
@@ -135,22 +135,24 @@ def _process_night_frame(task):
 
         cube = _apply_badpix_repair(cube_raw, mask) if mask is not None else cube_raw
 
+        settings = exposure, gain = _read_frame_settings(filename)
         if opts["phot_out"] is not None and not _photometry_is_done(
                 opts["phot_out"], opts["reprocess"]):
             alcor_star_photometry(filename, output_file=opts["phot_out"],
-                                  frame=(cube, wcs, mask), **opts["phot_kwargs"])
+                                  frame=(cube, wcs, mask), settings=settings,
+                                  **opts["phot_kwargs"])
 
         time = _alcor_frame_time(filename)
-        exposure = _read_frame_exposure(filename)
         mu_full, _ = _alcor_sky_brightness_map(cube, wcs, time, exposure,
-                                               saturation=opts["sb_saturation"])
+                                               saturation=opts["sb_saturation"],
+                                               gain=gain)
         mu = (np.where(_NIGHT_HORIZON, np.nan, mu_full)
               if _NIGHT_HORIZON is not None else mu_full)
 
         if opts["sb_out"] is not None:
             header = _alcor_sb_fits_header(wcs, time, exposure,
                                            opts["sb_saturation"],
-                                           _NIGHT_HORIZON is not None)
+                                           _NIGHT_HORIZON is not None, gain=gain)
             fits.PrimaryHDU(data=mu.astype(np.float32), header=header).writeto(
                 opts["sb_out"], overwrite=opts["overwrite"])
 
@@ -170,9 +172,9 @@ def _process_night_frame(task):
         # The RGB keogram column is free here: same cube, same zenith column.
         rgb_column = (cube[:, :, zcol].T.astype(np.float32)
                       if opts["rgb_column"] else None)
-        return index, values, column, rgb_column, exposure, stacked, None
+        return index, values, column, rgb_column, settings, stacked, None
     except Exception as exc:                                   # noqa: BLE001
-        return index, nan_values, nan_column, nan_rgb, float("nan"), False, f"{exc}"
+        return index, nan_values, nan_column, nan_rgb, (float("nan"), float("nan")), False, f"{exc}"
 
 
 
@@ -507,16 +509,16 @@ def alcor_process_night(night_dir, out_dir=None, pattern="*.fits.bz2",
         values = [None] * nframes
         columns = [None] * nframes
         rgb_columns = [None] * nframes
-        exposures = np.full(nframes, np.nan)
+        settings = np.full((nframes, 2), np.nan)
         stacked = np.zeros(nframes, dtype=bool)
         errors = []
 
         def _collect(result):
-            index, vals, column, rgb_column, exposure, ok, error = result
+            index, vals, column, rgb_column, frame_settings, ok, error = result
             values[index] = vals
             columns[index] = column
             rgb_columns[index] = rgb_column
-            exposures[index] = exposure
+            settings[index] = frame_settings
             stacked[index] = ok
             if error is not None:
                 errors.append((files_[index].name, error))
@@ -542,7 +544,8 @@ def alcor_process_night(night_dir, out_dir=None, pattern="*.fits.bz2",
         summary = pd.DataFrame({
             "filename": [f.name for f in files_],
             "OBSTIME": pd.to_datetime(times.isot),
-            "exposure": exposures,
+            "exposure": settings[:, 0],
+            "gain": settings[:, 1],
             "sun_alt": sun_alt,
             "moon_alt": moon.alt.deg,
             "moon_az": moon.az.deg,

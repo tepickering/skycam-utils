@@ -180,7 +180,7 @@ def test_process_night_summary_columns_and_values(night_run):
     summary = result["summary"]
 
     assert list(summary.columns) == [
-        "filename", "OBSTIME", "exposure", "sun_alt", "moon_alt", "moon_az",
+        "filename", "OBSTIME", "exposure", "gain", "sun_alt", "moon_alt", "moon_az",
         "allsky_mv_zenith", "allsky_mv_tucson", "allsky_mv_nogales",
         "allsky_mv_best", "best_az", "best_alt"]
     assert len(summary) == len(FRAME_STAMPS)

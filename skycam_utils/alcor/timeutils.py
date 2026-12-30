@@ -5,6 +5,7 @@ from datetime import datetime, timedelta
 from importlib.resources import files
 from pathlib import Path
 
+import numpy as np
 from astropy.io import fits
 from astropy.time import Time
 
@@ -12,7 +13,7 @@ from astropy.coordinates import AltAz, get_sun, get_body
 
 from ..astrometry import MMT_LOCATION
 
-from .config import ALCOR_CALIB_EXPTIME, alcor_calibration
+from .config import ALCOR_CALIB_EXPTIME, ALCOR_CALIB_GAIN, alcor_calibration
 
 
 def _frame_time(path):
@@ -86,20 +87,49 @@ def _read_frame_date(filename):
 
 
 
-def _read_frame_exposure(filename, default=ALCOR_CALIB_EXPTIME):
+def _read_frame_settings(filename):
     """
-    Return a frame's EXPOSURE (seconds) header value, ``default`` if absent or
-    unreadable. Used to scale raw counts to the calibration reference exposure.
+    Return a frame's ``(exposure, gain)`` from its ``EXPOSURE`` (seconds) and
+    ``GAIN_ELE`` (0.1 dB) headers. A value that is absent, unreadable or
+    impossible becomes the calibration reference.
     """
     try:
-        value = fits.getheader(filename).get("EXPOSURE", default)
+        header = fits.getheader(filename)
     except (KeyError, OSError):
-        return float(default)
-    try:
-        value = float(value)
-    except (TypeError, ValueError):
-        return float(default)
-    return value if value > 0 else float(default)
+        return float(ALCOR_CALIB_EXPTIME), float(ALCOR_CALIB_GAIN)
+
+    def value(key, default, valid):
+        try:
+            number = float(header.get(key, default))
+        except (TypeError, ValueError):
+            return float(default)
+        return number if valid(number) else float(default)
+
+    return (value("EXPOSURE", ALCOR_CALIB_EXPTIME, lambda v: v > 0),
+            value("GAIN_ELE", ALCOR_CALIB_GAIN, lambda v: v >= 0))
+
+
+
+def _read_frame_exposure(filename):
+    """Return a frame's exposure in seconds; see :func:`_read_frame_settings`."""
+    return _read_frame_settings(filename)[0]
+
+
+
+def _alcor_exposure_term(exposure, gain):
+    """
+    Magnitudes to add to an instrumental magnitude measured at ``exposure``
+    (seconds) and ``gain`` (0.1 dB) to put it on the calibration reference of
+    :data:`ALCOR_CALIB_EXPTIME` at :data:`ALCOR_CALIB_GAIN`. Counts are linear in
+    both, so it is negative for a shorter exposure or lower gain. A NaN means
+    unknown and is taken as the reference.
+    """
+    exposure = np.asarray(exposure, dtype=float)
+    gain = np.asarray(gain, dtype=float)
+    exposure = np.where(np.isfinite(exposure), exposure, ALCOR_CALIB_EXPTIME)
+    gain = np.where(np.isfinite(gain), gain, ALCOR_CALIB_GAIN)
+    return (2.5 * np.log10(exposure / ALCOR_CALIB_EXPTIME)
+            + (gain - ALCOR_CALIB_GAIN) / 80.0)
 
 
 

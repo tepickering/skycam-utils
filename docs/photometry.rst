@@ -98,10 +98,11 @@ described below. The reusable DataFrame helper is
 
 .. math::
 
-   m_{\rm cal} &= m_{\rm inst} - k\,X - F_b({\rm alt}) + {\rm ZP}_b + c_b\,(B-V) \\
+   m_{\rm cal} &= m_{\rm inst} + E - k\,X - F_b({\rm alt}) + {\rm ZP}_b + c_b\,(B-V) \\
    {\rm ext}   &= m_{\rm cal} - (m_{\rm cat} + \beta_b)
 
-with Kasten–Young airmass :math:`X`, a single achromatic extinction term
+with the exposure term :math:`E` (see `Exposure and gain`_), Kasten–Young
+airmass :math:`X`, a single achromatic extinction term
 ``ALCOR_AIRMASS_TERM`` :math:`k = 0.40` mag/airmass, the clear-night altitude
 flat :math:`F_b` (``flat_*``; see `The altitude flat`_), per-band ``ZP`` and
 colour coefficient :math:`c` from the ``ALCOR_ZEROPOINTS`` table plus the
@@ -117,6 +118,26 @@ than ``ALCOR_BRIGHT_CUT = -12.5`` (the CMOS non-linear regime — see below) or
 where the star lacks a catalog colour. Variable stars (measured by default from
 ``bright_variable_vsx.fits``) get a real ``cal_*`` — their light curve — but
 ``ext_*`` of ``NaN``, since they have no single catalog magnitude.
+
+Exposure and gain
+=================
+
+The zeropoints are for 20 s at gain 250. Other settings are put on that scale by
+
+.. math::
+
+   E = 2.5 \log_{10}(t / 20\,{\rm s}) + (g - 250) / 80
+
+from the frame's ``EXPOSURE`` and ``GAIN_ELE``, recorded per row as ``exposure``
+and ``gain``. This matters under a bright Moon, when omea shortens the exposure
+and the older Skywatch software lowered the gain instead. ``mag_*`` and
+``flux_*`` stay as measured, because the non-linear regime depends on the counts
+actually recorded.
+
+On six moonlit nights the measured dimming followed this formula with slope
+1.00–1.09, over up to 1.6 mag. CSVs without the two columns were written before
+the correction and are calibrated as if at the reference, so their ``ext_*`` is
+too high on moonlit frames.
 
 Colour terms
 ============

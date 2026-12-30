@@ -11,11 +11,13 @@ from astropy.io import fits
 from astropy.stats import sigma_clipped_stats
 
 from .config import (
-    ALCOR_CALIB_EXPTIME, ALCOR_FIELD_RADIUS, ALCOR_RADIUS,
+    ALCOR_CALIB_EXPTIME, ALCOR_CALIB_GAIN, ALCOR_FIELD_RADIUS, ALCOR_RADIUS,
     ALCOR_SB_APERTURE_RADIUS, ALCOR_SB_BEST_MIN_ALTITUDE, ALCOR_SB_TARGETS,
     alcor_zeropoint
 )
-from .timeutils import _alcor_frame_time, _read_frame_exposure
+from .timeutils import (
+    _alcor_exposure_term, _alcor_frame_time, _read_frame_settings
+)
 from .wcs import _alcor_pixel_solid_angle
 from .masks import load_alcor_horizon_mask
 from .io import _corner_bias, load_alcor_fits
@@ -24,14 +26,15 @@ from .display import _add_alcor_alt_az_grid, _alcor_zenith_crop_bounds
 
 def _alcor_sky_brightness_map(cube, wcs, time, exposure,
                               saturation=None,
-                              field_radius=ALCOR_FIELD_RADIUS):
+                              field_radius=ALCOR_FIELD_RADIUS,
+                              gain=ALCOR_CALIB_GAIN):
     """
     Full-frame V mag/arcsec^2 surface-brightness map from an alcor cube.
 
     Returns ``(mu, alt)``: the green channel calibrated to V magnitudes per
     square arcsecond -- corner-bias-subtracted, scaled to the
-    :data:`ALCOR_CALIB_EXPTIME` reference exposure via ``exposure`` (counts are
-    linear in exposure), divided by the WCS per-pixel solid angle
+    :data:`ALCOR_CALIB_EXPTIME`, :data:`ALCOR_CALIB_GAIN` reference via
+    ``exposure`` and ``gain`` (counts are linear in both), divided by the WCS per-pixel solid angle
     (:func:`_alcor_pixel_solid_angle`), and offset by the epoch G->V zeropoint
     with no airmass term -- plus the per-pixel altitude grid in degrees. Pixels
     the WCS cannot project (off the sky), pixels with raw G at or above
@@ -45,8 +48,8 @@ def _alcor_sky_brightness_map(cube, wcs, time, exposure,
     """
     g_raw = np.asarray(cube[1], dtype=float)
     bias = _corner_bias(cube)[1]
-    # Counts scaled to the calibration's reference exposure (counts/20 s).
-    g20 = (g_raw - bias) * (ALCOR_CALIB_EXPTIME / exposure)
+    # Counts scaled to the calibration's reference exposure and gain.
+    g20 = (g_raw - bias) * 10 ** (-0.4 * _alcor_exposure_term(exposure, gain))
 
     ny, nx = g_raw.shape
     yy, xx = np.mgrid[0:ny, 0:nx]
@@ -209,10 +212,10 @@ def plot_alcor_sky_brightness(filename, outimage=None, outfig=None,
     """
     cube, wcs, _ = load_alcor_fits(filename)
     time = _alcor_frame_time(filename)
-    exposure = _read_frame_exposure(filename)
+    exposure, gain = _read_frame_settings(filename)
 
     mu, alt = _alcor_sky_brightness_map(cube, wcs, time, exposure,
-                                        saturation=saturation)
+                                        saturation=saturation, gain=gain)
     ny, nx = mu.shape
 
     # Geometric (non-sky) masking: the full horizon/obstruction mask, or an
@@ -286,7 +289,8 @@ def plot_alcor_sky_brightness(filename, outimage=None, outfig=None,
 
 
 
-def _alcor_sb_fits_header(wcs, time, exposure, saturation, horizon_mask):
+def _alcor_sb_fits_header(wcs, time, exposure, saturation, horizon_mask,
+                          gain=ALCOR_CALIB_GAIN):
     """
     FITS header for a calibrated surface-brightness map: the raw-frame alt/az
     WCS plus the provenance of the calibration chain that produced the values.
@@ -299,6 +303,8 @@ def _alcor_sb_fits_header(wcs, time, exposure, saturation, horizon_mask):
     header["THROUGHP"] = (round(zp["throughput"], 4), "camera throughput included in ZP_G (mag)")
     header["EXPOSURE"] = (exposure, "frame exposure (s)")
     header["CALIBEXP"] = (ALCOR_CALIB_EXPTIME, "reference exposure for counts (s)")
+    header["GAIN_ELE"] = (gain, "frame electronic gain (0.1 dB)")
+    header["CALIBGN"] = (ALCOR_CALIB_GAIN, "reference gain for counts (0.1 dB)")
     header["SATLEVEL"] = (
         "none" if saturation is None else saturation,
         "raw G blanked at/above this ADU" if saturation is not None
@@ -354,10 +360,10 @@ def alcor_sky_brightness_fits(filename, output_file=None, horizon_mask=False,
     kwargs.setdefault("badpix", "repair")
     cube, wcs, _ = load_alcor_fits(filename, **kwargs)
     time = _alcor_frame_time(filename)
-    exposure = _read_frame_exposure(filename)
+    exposure, gain = _read_frame_settings(filename)
 
     mu, _ = _alcor_sky_brightness_map(cube, wcs, time, exposure,
-                                      saturation=saturation)
+                                      saturation=saturation, gain=gain)
     if horizon_mask:
         hmask, _ = load_alcor_horizon_mask(time)
         if hmask is not None:
@@ -372,7 +378,8 @@ def alcor_sky_brightness_fits(filename, output_file=None, horizon_mask=False,
         output_file = stem + "_sb.fits"
     output_file = Path(output_file)
 
-    header = _alcor_sb_fits_header(wcs, time, exposure, saturation, horizon_mask)
+    header = _alcor_sb_fits_header(wcs, time, exposure, saturation, horizon_mask,
+                                   gain=gain)
     hdu = fits.PrimaryHDU(data=mu.astype(np.float32), header=header)
     hdu.writeto(output_file, overwrite=overwrite)
     return output_file

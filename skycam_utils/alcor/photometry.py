@@ -19,7 +19,10 @@ from .config import (
     ALCOR_REGISTER_MIN_STARS, ALCOR_REGISTER_VMAG, ALCOR_SATURATION,
     ALCOR_ZEROPOINT_BANDS, _zeropoint_arrays, alcor_zeropoint, _GAUSS_MIN_CHANNEL_PIXELS, _GAUSS_MIN_LUM_PIXELS
 )
-from .timeutils import _alcor_frame_time, _filename_ut_datetime, _sun_altitude
+from .timeutils import (
+    _alcor_exposure_term, _alcor_frame_time, _filename_ut_datetime,
+    _read_frame_settings, _sun_altitude
+)
 from .catalogs import (
     _alcor_star_labels, _catalog_value_to_python,
     alcor_photometry_reference_altaz
@@ -475,8 +478,11 @@ def alcor_calibrate_photometry(df, time=None, blend=True, flat=True,
 
     ``cal_{band}[suffix]``
         the magnitude on the catalog system,
-        ``instr_mag - ALCOR_AIRMASS_TERM*airmass - flat(alt) + zp
-        + color_coeff*(B-V)``, with ``flat`` the clear-night altitude flat
+        ``instr_mag + exposure_term - ALCOR_AIRMASS_TERM*airmass - flat(alt)
+        + zp + color_coeff*(B-V)``, with ``exposure_term`` scaling the row's
+        ``exposure`` and ``gain`` to the 20 s, gain 250 of the zeropoints
+        (:func:`_alcor_exposure_term`; rows without those columns are taken to
+        be at the reference), ``flat`` the clear-night altitude flat
         (:func:`alcor_altitude_flat`; ``flat=False`` leaves it out),
         ``nan`` where the instrument mag is non-finite or brighter than
         ``ALCOR_BRIGHT_CUT`` (the CMOS non-linear regime, where the calibration
@@ -529,6 +535,8 @@ def alcor_calibrate_photometry(df, time=None, blend=True, flat=True,
     altitude = df["altitude"].to_numpy(dtype=float)
     airmass = _airmass(altitude)
     zp, color = _zeropoint_row_params(df, time)
+    exposure_term = _alcor_exposure_term(
+        *(df[col] if col in df.columns else np.nan for col in ("exposure", "gain")))
     if blend and "azimuth" in df.columns:
         blend_time = time
         if blend_time is None and len(df) and "OBSTIME" in df.columns:
@@ -552,7 +560,7 @@ def alcor_calibrate_photometry(df, time=None, blend=True, flat=True,
                 continue
             suffix = col[len(f"mag_{band}"):]
             instr = df[col].to_numpy(dtype=float)
-            cal = (instr - ALCOR_AIRMASS_TERM * airmass - alt_flat
+            cal = (instr + exposure_term - ALCOR_AIRMASS_TERM * airmass - alt_flat
                    + zp[band] + color[band] * bv_band)
             cal = np.where(np.isfinite(instr) & (instr > ALCOR_BRIGHT_CUT),
                            cal, np.nan)
@@ -573,7 +581,8 @@ def alcor_star_photometry(filename, output_file=None, aperture_radius=4.0,
                           sun_alt_max=-12.0, saturation=ALCOR_SATURATION,
                           gaussian=False,
                           mask_threshold=ALCOR_NONLINEAR_THRESHOLD,
-                          both=False, frame=None, register=True):
+                          both=False, frame=None, register=True,
+                          settings=None):
     """
     Measure fixed-position aperture photometry for bright named stars.
 
@@ -642,12 +651,14 @@ def alcor_star_photometry(filename, output_file=None, aperture_radius=4.0,
     This exists so a batch driver that needs the same frame for something else
     (see :func:`alcor_process_night`) decompresses each file only once; the Sun
     check still runs from the filename, so a rejected frame is still rejected.
+    ``settings`` likewise passes the frame's ``(exposure, gain)``, which are
+    otherwise read from its header.
 
     Returns
     -------
     phot : `pandas.DataFrame`
         Rows indexed by star name. Columns are ``altitude``, ``azimuth``,
-        ``variable``, ``xcen``, ``ycen`` and per-channel ``flux_*``, ``mag_*``, ``cal_*``,
+        ``variable``, ``xcen``, ``ycen``, the frame's ``exposure`` and ``gain``, and per-channel ``flux_*``, ``mag_*``, ``cal_*``,
         ``ext_*``, ``background_*``, ``sat_*`` for ``r``, ``g``, ``b`` (suffixed
         ``_ap``/``_gauss`` in ``both`` mode). One row per catalog star above
         ``min_altitude``; non-detections carry ``flux = 0`` / ``mag = NaN``. Rows
@@ -663,7 +674,8 @@ def alcor_star_photometry(filename, output_file=None, aperture_radius=4.0,
     channels = ("r", "g", "b")
     if both:
         columns = ["altitude", "azimuth", "variable", "xcen", "ycen",
-                   "frame_dx", "frame_dy", "frame_nreg"]
+                   "frame_dx", "frame_dy", "frame_nreg",
+                   "exposure", "gain"]
         for channel in channels:
             columns += [f"flux_{channel}_ap", f"mag_{channel}_ap",
                         f"cal_{channel}_ap", f"ext_{channel}_ap",
@@ -676,7 +688,8 @@ def alcor_star_photometry(filename, output_file=None, aperture_radius=4.0,
         sort_key = "flux_g_ap"
     else:
         columns = ["altitude", "azimuth", "variable", "xcen", "ycen",
-                   "frame_dx", "frame_dy", "frame_nreg", "fwhm"]
+                   "frame_dx", "frame_dy", "frame_nreg",
+                   "exposure", "gain", "fwhm"]
         for channel in channels:
             columns += [f"flux_{channel}", f"mag_{channel}",
                         f"cal_{channel}", f"ext_{channel}",
@@ -703,6 +716,7 @@ def alcor_star_photometry(filename, output_file=None, aperture_radius=4.0,
                                        masks_dir=masks_dir)
     else:
         cube, wcs = frame[0], frame[1]
+    exposure, gain = settings if settings is not None else _read_frame_settings(filename)
     bias = _corner_bias(cube, size=10)
     data = cube.astype(float, copy=False) - bias[:, None, None]
 
@@ -737,7 +751,8 @@ def alcor_star_photometry(filename, output_file=None, aperture_radius=4.0,
                 "variable": bool(cat["Variable"][i])
                             if "Variable" in cat.colnames else False,
                 "frame_dx": frame_dx, "frame_dy": frame_dy,
-                "frame_nreg": frame_nreg}
+                "frame_nreg": frame_nreg,
+                "exposure": exposure, "gain": gain}
         if both:
             ap = _aperture_measure(data, cube, x, y, aperture_radius,
                                    annulus_width, saturation, channels)

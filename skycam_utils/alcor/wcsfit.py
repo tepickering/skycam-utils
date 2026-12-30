@@ -14,6 +14,7 @@ from astropy.time import Time
 from photutils.detection import DAOStarFinder
 
 from .config import ALCOR_HORIZON_RADIUS, alcor_calibration
+from .frames import find_alcor_frames
 from .timeutils import (
     _filename_ut_datetime, _frame_time, _read_frame_date, select_dark_frames
 )
@@ -286,7 +287,7 @@ def _detect_alcor_frame(task):
 
 
 
-def fit_alcor_wcs(input_dir, pattern="*.fits.bz2", vmag_limit=4.0, sun_alt_max=-18.0,
+def fit_alcor_wcs(input_dir, pattern=None, vmag_limit=4.0, sun_alt_max=-18.0,
                   moon_alt_max=-6.0,
                   min_alt=10.0, tolerance=3.0, tolerance_start=12.0, match_rounds=4,
                   n_neighbors=5, min_corroborating=2, pattern_tol=3.0,
@@ -338,7 +339,7 @@ def fit_alcor_wcs(input_dir, pattern="*.fits.bz2", vmag_limit=4.0, sun_alt_max=-
     if workers is not None and workers < 1:
         raise ValueError("workers must be None or a positive integer")
     input_dir = Path(input_dir)
-    files = sorted(input_dir.glob(pattern))
+    files = find_alcor_frames(input_dir, pattern)
     dark = select_dark_frames(files, sun_alt_max=sun_alt_max,
                               moon_alt_max=moon_alt_max, log=log)
     if log is not None:

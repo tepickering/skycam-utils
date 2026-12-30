@@ -19,6 +19,7 @@ from .config import (
     ALCOR_BADPIX_POLE_RADIUS, ALCOR_BADPIX_RIM_DILATION, ALCOR_BADPIX_SIGMA_MAX,
     alcor_calibration
 )
+from .frames import find_alcor_frames, read_alcor_frame
 from .timeutils import select_dark_frames
 from .wcs import build_alcor_wcs
 from .masks import (
@@ -224,8 +225,7 @@ def build_alcor_median_stack(dark_files, max_frames=None, scratch_dir=None,
     if not files_:
         raise ValueError("no frames provided")
 
-    with fits.open(files_[0]) as hdul:
-        shp = np.asarray(hdul[0].data).shape       # (3, ny, nx)
+    shp = read_alcor_frame(files_[0])[0].shape       # (3, ny, nx)
     nch, ny, nx = shp
 
     tmp = tempfile.NamedTemporaryFile(
@@ -239,8 +239,7 @@ def build_alcor_median_stack(dark_files, max_frames=None, scratch_dir=None,
                             shape=(len(files_), nch, ny, nx))
         n = 0
         for f in files_:
-            with fits.open(f) as hdul:
-                data = np.asarray(hdul[0].data)
+            data = np.asarray(read_alcor_frame(f)[0])
             if data.shape != shp:
                 if log:
                     log(f"skip {Path(f).name}: shape {data.shape}")
@@ -262,7 +261,7 @@ def create_badpix_mask(day_dir, out_dir=None, min_frames=500, z_thresh=25.0,
                         ksize=5, sun_alt_max=-18.0, moon_alt_max=-6.0,
                         rim_dilation=ALCOR_BADPIX_RIM_DILATION,
                         pole_radius=ALCOR_BADPIX_POLE_RADIUS,
-                        max_frames=None, scratch_dir=None, pattern="*.fits.bz2",
+                        max_frames=None, scratch_dir=None, pattern=None,
                         horizon_dir=None, log=None):
     """
     Build and write a date-stamped per-channel bad-pixel mask for one night.
@@ -276,7 +275,7 @@ def create_badpix_mask(day_dir, out_dir=None, min_frames=500, z_thresh=25.0,
     if there were too few dark frames.
     """
     day_dir = Path(day_dir)
-    frames = sorted(day_dir.glob(pattern))
+    frames = find_alcor_frames(day_dir, pattern)
     dark = select_dark_frames(frames, sun_alt_max=sun_alt_max,
                               moon_alt_max=moon_alt_max, log=None)
     if log:

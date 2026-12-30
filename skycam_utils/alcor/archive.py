@@ -14,6 +14,7 @@ import signal
 import time
 from pathlib import Path
 
+from .frames import find_alcor_frames
 from .ledger import ArchiveLedger, options_fingerprint
 from .night import alcor_process_night
 from .timeutils import select_dark_frames
@@ -112,7 +113,7 @@ def discover_nights(archive_dir, start=None, end=None, nights=None, reverse=Fals
     return [path for _, path in dated]
 
 
-def night_last_modified(night_dir, pattern="*.fits.bz2"):
+def night_last_modified(night_dir, pattern=None):
     """
     When a night directory last changed, as a Unix timestamp.
 
@@ -126,8 +127,9 @@ def night_last_modified(night_dir, pattern="*.fits.bz2"):
     ----------
     night_dir : str or `~pathlib.Path`
         The night directory.
-    pattern : str
-        Glob selecting the frames (default ``"*.fits.bz2"``).
+    pattern : str or None (default=None)
+        Glob selecting the frames.
+        None finds ``*.fits.fz`` and ``*.fits.bz2``.
 
     Returns
     -------
@@ -136,13 +138,13 @@ def night_last_modified(night_dir, pattern="*.fits.bz2"):
     """
     night_dir = Path(night_dir)
     mtimes = [night_dir.stat().st_mtime]
-    frames = sorted(night_dir.glob(pattern))
+    frames = find_alcor_frames(night_dir, pattern)
     if frames:
         mtimes.append(frames[-1].stat().st_mtime)
     return max(mtimes)
 
 
-def is_too_recent(night_dir, min_age_hours, pattern="*.fits.bz2", now=None):
+def is_too_recent(night_dir, min_age_hours, pattern=None, now=None):
     """
     True when `night_dir` changed recently enough that it may still be arriving.
 
@@ -158,8 +160,9 @@ def is_too_recent(night_dir, min_age_hours, pattern="*.fits.bz2", now=None):
         The night directory.
     min_age_hours : float
         Quiet period in hours. 0 (or None) disables the rule.
-    pattern : str
-        Glob selecting the frames (default ``"*.fits.bz2"``).
+    pattern : str or None (default=None)
+        Glob selecting the frames.
+        None finds ``*.fits.fz`` and ``*.fits.bz2``.
     now : float or None (default=None)
         Unix timestamp to compare against; None uses the current time.
 
@@ -373,7 +376,7 @@ def _frame_stamp(path):
         return None
 
 
-def night_is_settled(night_dir, pattern="*.fits.bz2"):
+def night_is_settled(night_dir, pattern=None):
     """
     True when a night directory is not waiting for more frames from a later sync.
 
@@ -394,8 +397,9 @@ def night_is_settled(night_dir, pattern="*.fits.bz2"):
     ----------
     night_dir : str or `~pathlib.Path`
         The night directory, named ``YYYY-MM-DD``.
-    pattern : str
-        Glob selecting the frames (default ``"*.fits.bz2"``).
+    pattern : str or None (default=None)
+        Glob selecting the frames.
+        None finds ``*.fits.fz`` and ``*.fits.bz2``.
 
     Returns
     -------
@@ -406,7 +410,7 @@ def night_is_settled(night_dir, pattern="*.fits.bz2"):
     date = _night_date(night_dir.name)
     if date is None:
         return True
-    frames = sorted(night_dir.glob(pattern))
+    frames = find_alcor_frames(night_dir, pattern)
     if frames:
         newest = _frame_stamp(frames[-1])
         settled_at = datetime.datetime.combine(
@@ -417,7 +421,7 @@ def night_is_settled(night_dir, pattern="*.fits.bz2"):
     for sibling in night_dir.parent.iterdir():
         later = _night_date(sibling.name)
         if later is not None and later > date and sibling.is_dir() \
-                and next(sibling.glob(pattern), None) is not None:
+                and find_alcor_frames(sibling, pattern):
             return True
     return False
 
@@ -432,14 +436,14 @@ def _night_gained_frames(entry, night_dir, pattern, sun_alt_max):
     over the night's frames, and only frames with the Sun down count: the end of a
     morning adds frames that no night product uses.
     """
-    frames = sorted(night_dir.glob(pattern))
+    frames = find_alcor_frames(night_dir, pattern)
     n_now = len(select_dark_frames(frames, sun_alt_max=sun_alt_max,
                                    moon_alt_max=90.0, log=None))
     return n_now > (entry.get("n_frames") or 0)
 
 
 def alcor_process_archive(archive_dir, out_dir, start=None, end=None,
-                          nights=None, reverse=False, pattern="*.fits.bz2",
+                          nights=None, reverse=False, pattern=None,
                           min_age=ALCOR_ARCHIVE_MIN_AGE, prune_jpegs=False,
                           prune_dry_run=False, retry_failed=False,
                           force_options=False,
@@ -476,8 +480,9 @@ def alcor_process_archive(archive_dir, out_dir, start=None, end=None,
         Explicit night names instead of scanning `archive_dir`.
     reverse : bool (default=False)
         Newest first.
-    pattern : str
-        Glob selecting frames, passed to `alcor_process_night` (default ``"*.fits.bz2"``).
+    pattern : str or None (default=None)
+        Glob selecting frames, passed to `alcor_process_night`.
+        None finds ``*.fits.fz`` and ``*.fits.bz2``.
     min_age : float (default ALCOR_ARCHIVE_MIN_AGE)
         Hours a night must have been unchanged before it is processed. 0
         disables the rule, and with it the :func:`night_is_settled` test.

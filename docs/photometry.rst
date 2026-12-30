@@ -30,6 +30,8 @@ Key behaviours:
   ``--min-altitude`` produces a row in *every* frame. A star behind cloud is
   recorded per-channel as ``flux = 0`` / ``mag = NaN`` rather than removed,
   because the non-detection is itself a strong extinction signal.
+- **Either frame format** — ``.fits.bz2`` and Rice-compressed ``.fits.fz``
+  frames give identical results, and a night may hold both.
 - **Daylight guard** — frames with the Sun above ``--sun-alt-max`` (−12° by
   default) are rejected with a warning and no CSV.
 - **Frame registration** — the fitted WCS parameters are stationary, but the

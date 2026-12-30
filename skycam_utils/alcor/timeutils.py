@@ -6,7 +6,6 @@ from importlib.resources import files
 from pathlib import Path
 
 import numpy as np
-from astropy.io import fits
 from astropy.time import Time
 
 from astropy.coordinates import AltAz, get_sun, get_body
@@ -14,6 +13,7 @@ from astropy.coordinates import AltAz, get_sun, get_body
 from ..astrometry import MMT_LOCATION
 
 from .config import ALCOR_CALIB_EXPTIME, ALCOR_CALIB_GAIN, alcor_calibration
+from .frames import read_alcor_header
 
 
 def _frame_time(path):
@@ -23,8 +23,7 @@ def _frame_time(path):
     For these alcor cameras DATE is the true UT timestamp; the DATE-OBS keyword
     is local time despite its 'UT' label.
     """
-    with fits.open(path) as hdul:
-        return Time(hdul[0].header["DATE"], format="isot", scale="utc")
+    return Time(read_alcor_header(path)["DATE"], format="isot", scale="utc")
 
 
 
@@ -83,7 +82,7 @@ def _read_frame_date(filename):
     """
     Return a FITS file's DATE (UT) header string, for dark-frame selection.
     """
-    return fits.getheader(filename)["DATE"]
+    return read_alcor_header(filename)["DATE"]
 
 
 
@@ -94,7 +93,7 @@ def _read_frame_settings(filename):
     impossible becomes the calibration reference.
     """
     try:
-        header = fits.getheader(filename)
+        header = read_alcor_header(filename)
     except (KeyError, OSError):
         return float(ALCOR_CALIB_EXPTIME), float(ALCOR_CALIB_GAIN)
 

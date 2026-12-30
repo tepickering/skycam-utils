@@ -19,6 +19,7 @@ from .config import (
     ALCOR_REGISTER_MIN_STARS, ALCOR_REGISTER_VMAG, ALCOR_SATURATION,
     ALCOR_ZEROPOINT_BANDS, _zeropoint_arrays, alcor_zeropoint, _GAUSS_MIN_CHANNEL_PIXELS, _GAUSS_MIN_LUM_PIXELS
 )
+from .frames import _alcor_frame_stem
 from .timeutils import (
     _alcor_exposure_term, _alcor_frame_time, _filename_ut_datetime,
     _read_frame_settings, _sun_altitude
@@ -311,22 +312,12 @@ def _frame_registration(image, xcen, ycen, vmag, altitude,
 
 
 def _default_alcor_photometry_output(filename):
-    stem = str(filename)
-    for ext in (".fits.bz2", ".fits.gz", ".fits"):
-        if stem.endswith(ext):
-            stem = stem[: -len(ext)]
-            break
-    return Path(stem + "_phot.csv")
+    return Path(_alcor_frame_stem(filename) + "_phot.csv")
 
 
 
 def _default_alcor_photometry_check_plot_output(filename):
-    stem = str(filename)
-    for ext in (".fits.bz2", ".fits.gz", ".fits"):
-        if stem.endswith(ext):
-            stem = stem[: -len(ext)]
-            break
-    return Path(stem + "_phot.pdf")
+    return Path(_alcor_frame_stem(filename) + "_phot.pdf")
 
 
 

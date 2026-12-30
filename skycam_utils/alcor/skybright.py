@@ -15,6 +15,7 @@ from .config import (
     ALCOR_SB_APERTURE_RADIUS, ALCOR_SB_BEST_MIN_ALTITUDE, ALCOR_SB_TARGETS,
     alcor_zeropoint
 )
+from .frames import _alcor_frame_stem
 from .timeutils import (
     _alcor_exposure_term, _alcor_frame_time, _read_frame_settings
 )
@@ -184,7 +185,7 @@ def plot_alcor_sky_brightness(filename, outimage=None, outfig=None,
     Parameters
     ----------
     filename : str
-        FITS filename of an alcor OMEA 8C frame (gz/bz2 allowed).
+        FITS filename of an alcor OMEA 8C frame (fz/bz2/gz allowed).
     outimage : str, optional
         If set, save the colour-mapped cropped surface-brightness array here.
     outfig : str, optional
@@ -338,7 +339,7 @@ def alcor_sky_brightness_fits(filename, output_file=None, horizon_mask=False,
     Parameters
     ----------
     filename : str or `~pathlib.Path`
-        Input alcor FITS frame (gz/bz2 allowed).
+        Input alcor FITS frame (fz/bz2/gz allowed).
     output_file : str or `~pathlib.Path` or None (default=None)
         Output path. If None, derived from `filename` by replacing the first
         `.fits` extension with `_sb.fits`.
@@ -370,12 +371,7 @@ def alcor_sky_brightness_fits(filename, output_file=None, horizon_mask=False,
             mu = np.where(np.asarray(hmask, dtype=bool), np.nan, mu)
 
     if output_file is None:
-        stem = str(filename)
-        for ext in (".fits.bz2", ".fits.gz", ".fits"):
-            if stem.endswith(ext):
-                stem = stem[: -len(ext)]
-                break
-        output_file = stem + "_sb.fits"
+        output_file = _alcor_frame_stem(filename) + "_sb.fits"
     output_file = Path(output_file)
 
     header = _alcor_sb_fits_header(wcs, time, exposure, saturation, horizon_mask,

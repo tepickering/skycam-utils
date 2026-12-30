@@ -13,10 +13,11 @@ from astropy.time import Time
 
 import astropy.visualization as viz
 
+from .frames import find_alcor_frames, read_alcor_header
 from .io import load_alcor_fits
 
 
-def alcor_keogram(input_dir, pattern="*.fits.bz2", workers=1, progress=False, progress_file=None, **kwargs):
+def alcor_keogram(input_dir, pattern=None, workers=1, progress=False, progress_file=None, **kwargs):
     """
     Build a keogram from a directory of alcor OMEA 8C FITS images.
 
@@ -30,7 +31,7 @@ def alcor_keogram(input_dir, pattern="*.fits.bz2", workers=1, progress=False, pr
     ----------
     input_dir : str or `~pathlib.Path`
         Directory containing alcor FITS images.
-    pattern : str (default ``"*.fits.bz2"``)
+    pattern : str or None (default=None)
         Glob pattern used to select files from `input_dir`.
     workers : int or None (default=1)
         Number of worker processes used to load center columns. A value of 1
@@ -53,7 +54,7 @@ def alcor_keogram(input_dir, pattern="*.fits.bz2", workers=1, progress=False, pr
         Input files used to build the keogram, in column order.
     """
     input_dir = Path(input_dir)
-    files = sorted(input_dir.glob(pattern))
+    files = find_alcor_frames(input_dir, pattern)
     if not files:
         raise FileNotFoundError(f"No files matching {pattern!r} found in {input_dir}")
     if workers is not None and workers < 1:
@@ -91,8 +92,7 @@ def alcor_keogram(input_dir, pattern="*.fits.bz2", workers=1, progress=False, pr
 def _load_alcor_center_column(task):
     index, filename, kwargs = task
     filename = Path(filename)
-    with fits.open(filename) as hdul:
-        timestamp = hdul[0].header.get("DATE", "")
+    timestamp = read_alcor_header(filename).get("DATE", "")
 
     cube, wcs, _ = load_alcor_fits(filename, **kwargs)
     zx, _ = wcs.world_to_pixel_values(0.0, 90.0)

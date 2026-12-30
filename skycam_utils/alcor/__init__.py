@@ -84,6 +84,16 @@ from .config import (  # noqa: F401
     ALCOR_OBSWL,
     ALCOR_SB_BEST_COLUMNS,
 )
+from .frames import (  # noqa: F401
+    ALCOR_FRAME_PATTERNS,
+    ALCOR_FRAME_SUFFIXES,
+    _alcor_frame_stem,
+    _image_hdu,
+    find_alcor_frames,
+    read_alcor_frame,
+    read_alcor_header,
+)
+
 from .timeutils import (  # noqa: F401
     _sun_altitude,
     _moon_altitude,

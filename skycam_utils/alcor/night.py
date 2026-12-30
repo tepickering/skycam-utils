@@ -17,6 +17,7 @@ from .config import (
     ALCOR_SB_APERTURE_RADIUS, ALCOR_SB_BEST_COLUMNS,
     ALCOR_SB_BEST_MIN_ALTITUDE, ALCOR_SB_TARGETS
 )
+from .frames import _alcor_frame_stem, find_alcor_frames, read_alcor_header
 from .timeutils import (
     _alcor_frame_calibration, _alcor_frame_time, _read_frame_settings,
     select_dark_frames
@@ -36,16 +37,6 @@ from .keogram import (
     _keogram_row_altitude, save_alcor_keogram_fits, save_alcor_keogram_plot,
     save_alcor_sb_keogram_fits, save_alcor_sb_keogram_plot
 )
-
-
-def _alcor_frame_stem(filename):
-    """Path string of a frame with its (possibly compressed) FITS suffix removed."""
-    stem = str(filename)
-    for ext in (".fits.bz2", ".fits.gz", ".fits"):
-        if stem.endswith(ext):
-            return stem[: -len(ext)]
-    return stem
-
 
 
 # Per-worker geometry, installed once by _init_night_worker: the sampling-cone
@@ -270,7 +261,7 @@ def _build_day_keogram(frames, night_files, night_times, night_rgb_columns,
     return keogram, timestamps
 
 
-def alcor_process_night(night_dir, out_dir=None, pattern="*.fits.bz2",
+def alcor_process_night(night_dir, out_dir=None, pattern=None,
                         sun_alt_max=-12.0, targets=None,
                         sb_aperture_radius=ALCOR_SB_APERTURE_RADIUS,
                         best_min_altitude=ALCOR_SB_BEST_MIN_ALTITUDE,
@@ -305,8 +296,9 @@ def alcor_process_night(night_dir, out_dir=None, pattern="*.fits.bz2",
     out_dir : str or `~pathlib.Path` or None (default=None)
         Where every product is written. Defaults to ``night_dir``; pass an
         explicit directory when the archive is read-only or on slow media.
-    pattern : str
-        Glob pattern selecting frames within `night_dir` (default ``"*.fits.bz2"``).
+    pattern : str or None (default=None)
+        Glob pattern selecting frames within `night_dir`.
+        None finds ``*.fits.fz`` and ``*.fits.bz2``.
     sun_alt_max : float (default=-12.0)
         Night is the Sun below this altitude in degrees.
     targets : dict or None (default=None)
@@ -393,7 +385,7 @@ def alcor_process_night(night_dir, out_dir=None, pattern="*.fits.bz2",
     if targets is None:
         targets = ALCOR_SB_TARGETS
 
-    frames = sorted(night_dir.glob(pattern))
+    frames = find_alcor_frames(night_dir, pattern)
     if not frames:
         raise FileNotFoundError(f"No files matching {pattern!r} found in {night_dir}")
     # No Moon cut: moonlit sky brightness is exactly what this measures.
@@ -426,7 +418,7 @@ def alcor_process_night(night_dir, out_dir=None, pattern="*.fits.bz2",
     moon = get_body("moon", times, MMT_LOCATION).transform_to(altaz)
 
     # The geometry is fixed for the night, so resolve it once from the first frame.
-    header0 = fits.getheader(files_[0])
+    header0 = read_alcor_header(files_[0])
     shape = (int(header0["NAXIS3"]), int(header0["NAXIS2"]), int(header0["NAXIS1"]))
     cal = _alcor_frame_calibration(files_[0])
     wcs = build_alcor_wcs(xcen=cal["xcen"], ycen=cal["ycen"],

@@ -94,7 +94,7 @@ def plot_alcor_fits(filename, outimage=None, outfig=None, radius=680,
     Parameters
     ----------
     filename : str
-        FITS filename of image. Uses astropy.io.fits so gz and bz2 extensions are allowed.
+        FITS filename of image. Compressed (.fz, .bz2, .gz) inputs are supported.
     outimage : str (default=None)
         If not None, write out raw, unannotated cropped image.
     outfig : str (default=None)

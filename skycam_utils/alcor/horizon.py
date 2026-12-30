@@ -15,6 +15,7 @@ from astropy.io import fits
 from astropy.time import Time
 
 from .config import alcor_calibration
+from .frames import find_alcor_frames, read_alcor_frame
 from .timeutils import select_dark_frames
 from .wcs import build_alcor_wcs
 from .masks import (
@@ -44,8 +45,7 @@ def build_alcor_luminance_median(dark_files, badpix_mask=None, max_frames=None,
     if not files_:
         raise ValueError("no frames provided")
 
-    with fits.open(files_[0]) as hdul:
-        shp = np.asarray(hdul[0].data).shape       # (3, ny, nx)
+    shp = read_alcor_frame(files_[0])[0].shape       # (3, ny, nx)
     nch, ny, nx = shp
 
     tmp = tempfile.NamedTemporaryFile(
@@ -59,8 +59,7 @@ def build_alcor_luminance_median(dark_files, badpix_mask=None, max_frames=None,
                            shape=(len(files_), ny, nx))
         n = 0
         for f in files_:
-            with fits.open(f) as hdul:
-                data = np.asarray(hdul[0].data)
+            data = np.asarray(read_alcor_frame(f)[0])
             if data.shape != shp:
                 if log:
                     log(f"skip {Path(f).name}: shape {data.shape}")
@@ -87,7 +86,7 @@ def build_alcor_luminance_median(dark_files, badpix_mask=None, max_frames=None,
 
 def alcor_median_stack(night_dir, out_path=None, sun_alt_max=-18.0,
                        moon_alt_max=90.0, badpix=True, max_frames=None,
-                       scratch_dir=None, pattern="*.fits.bz2", log=None):
+                       scratch_dir=None, pattern=None, log=None):
     """
     Median-stack one (cloudy) night's frames into a luminance image.
 
@@ -98,7 +97,7 @@ def alcor_median_stack(night_dir, out_path=None, sun_alt_max=-18.0,
     the night's epoch. Returns the output `~pathlib.Path`.
     """
     night_dir = Path(night_dir)
-    frames = sorted(night_dir.glob(pattern))
+    frames = find_alcor_frames(night_dir, pattern)
     dark = select_dark_frames(frames, sun_alt_max=sun_alt_max,
                               moon_alt_max=moon_alt_max, log=log)
     if log:

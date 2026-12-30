@@ -7,6 +7,7 @@ from astropy.io import fits
 from astropy.time import Time
 
 from .config import alcor_calibration
+from .frames import _alcor_frame_stem, read_alcor_frame
 from .timeutils import (
     _alcor_frame_time, _filename_ut_datetime, _read_frame_date
 )
@@ -47,7 +48,7 @@ def load_alcor_fits(filename, wcs=None, badpix="repair", masks_dir=None):
     Parameters
     ----------
     filename : str or Path
-        FITS file. Compressed (.gz, .bz2) inputs are supported.
+        FITS file. Compressed (.fz, .bz2, .gz) inputs are supported.
     wcs : `astropy.wcs.WCS` or None (default=None)
         Geometry WCS. When None, the calibration epoch nearest the frame's time
         is resolved and ``build_alcor_wcs`` constructs the raw-frame ARC WCS.
@@ -69,8 +70,7 @@ def load_alcor_fits(filename, wcs=None, badpix="repair", masks_dir=None):
         ``(3, ny, nx)`` bool bad-pixel mask in native orientation, or None when
         no mask is available.
     """
-    with fits.open(filename) as hdul:
-        cube = np.asarray(hdul[0].data, dtype=np.float32)   # (3, ny, nx)
+    cube = np.asarray(read_alcor_frame(filename)[0], dtype=np.float32)   # (3, ny, nx)
 
     # --- resolve the bad-pixel mask (explicit, or nearest-date) ---
     mask = None
@@ -131,12 +131,7 @@ def alcor_proc_fits(filename, output_file=None, overwrite=False, **kwargs):
     """
     cube, wcs, _ = load_alcor_fits(filename, **kwargs)
     if output_file is None:
-        stem = str(filename)
-        for ext in (".fits.bz2", ".fits.gz", ".fits"):
-            if stem.endswith(ext):
-                stem = stem[: -len(ext)]
-                break
-        output_file = stem + "_proc.fits"
+        output_file = _alcor_frame_stem(filename) + "_proc.fits"
     output_file = Path(output_file)
 
     hdu = fits.PrimaryHDU(data=cube.astype(np.float32),

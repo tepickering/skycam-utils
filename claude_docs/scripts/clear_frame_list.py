@@ -45,14 +45,13 @@ COLS = ["filename", "OBSTIME", "exposure", "sun_alt", "moon_alt"]
 EXPOSURE_SAMPLE = 25          # every Nth dark frame, when checking exposure
 
 
-def _from_raw(night_dirs, pattern="*.fits.bz2"):
+def _from_raw(night_dirs, pattern=None):
     """Frame list for nights with no products, straight off the raw archive."""
-    import glob
-
     import astropy.units as u
     from astropy.coordinates import AltAz, get_body, get_sun
     from astropy.time import Time
 
+    from skycam_utils.alcor.frames import find_alcor_frames
     from skycam_utils.alcor.timeutils import (
         _filename_ut_datetime, _read_frame_exposure,
     )
@@ -61,8 +60,8 @@ def _from_raw(night_dirs, pattern="*.fits.bz2"):
     out = []
     for d in night_dirs:
         night = os.path.basename(os.path.normpath(d))
-        files = sorted(glob.glob(os.path.join(d, pattern)))
-        stamps = [_filename_ut_datetime(os.path.basename(f).replace(".fits.bz2", ""))
+        files = [str(f) for f in find_alcor_frames(d, pattern)]
+        stamps = [_filename_ut_datetime(os.path.basename(f))
                   for f in files]
         good = [i for i, s in enumerate(stamps) if s is not None]
         if not good:

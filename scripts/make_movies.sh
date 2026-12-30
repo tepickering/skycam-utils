@@ -22,7 +22,7 @@ ffmpeg -f concat -safe 0 -i $D/unwrap_input.txt -c:v h264 -vf "pad=ceil(iw/2)*2:
 # that alcor_keogram used to build on its own. Products land in the day
 # directory; per-frame *_phot.csv files that already exist (written by the
 # real-time ingest) are reused rather than re-measured.
-alcor_process_night $D/$datedir --pattern "*.fits.bz2" --day-keogram
+alcor_process_night $D/$datedir --day-keogram
 
 # publish both keograms under keograms/<year>/{png,fits}/
 year="${datedir:0:4}"

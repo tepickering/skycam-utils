@@ -15,6 +15,7 @@ from .config import (
     ALCOR_NONLINEAR_THRESHOLD, ALCOR_RADIUS, ALCOR_SATURATION,
     ALCOR_SB_APERTURE_RADIUS, ALCOR_SB_BEST_MIN_ALTITUDE
 )
+from .frames import _alcor_frame_stem
 from .timeutils import _alcor_frame_calibration
 from .wcs import build_alcor_wcs
 from .wcsfit import (
@@ -94,7 +95,8 @@ def alcor_keogram_cli():
         default=None,
         help="Output keogram FITS path (default: <input_dir_name>_keogram.fits).",
     )
-    parser.add_argument("--pattern", default="*.fits.bz2", help="Glob pattern for input files.")
+    parser.add_argument("--pattern", default=None,
+                        help="Glob for input frames (default: *.fits.fz and *.fits.bz2).")
     parser.add_argument(
         "--workers",
         type=int,
@@ -234,12 +236,7 @@ def plot_alcor_fits_cli():
 
     outfig = args.outfig
     if outfig is None:
-        stem = str(args.filename)
-        for ext in (".fits.bz2", ".fits.gz", ".fits"):
-            if stem.endswith(ext):
-                stem = stem[: -len(ext)]
-                break
-        outfig = stem + ".pdf"
+        outfig = _alcor_frame_stem(args.filename) + ".pdf"
 
     plot_alcor_fits(
         args.filename,
@@ -289,12 +286,7 @@ def plot_alcor_sky_brightness_cli():
 
     outfig = args.outfig
     if outfig is None:
-        stem = str(args.filename)
-        for ext in (".fits.bz2", ".fits.gz", ".fits"):
-            if stem.endswith(ext):
-                stem = stem[: -len(ext)]
-                break
-        outfig = stem + "_skybright.pdf"
+        outfig = _alcor_frame_stem(args.filename) + "_skybright.pdf"
 
     plot_alcor_sky_brightness(
         args.filename,
@@ -581,7 +573,8 @@ def alcor_process_night_cli():
     parser.add_argument("night_dir", help="Directory of one night's alcor frames.")
     parser.add_argument("-o", "--out-dir", default=None,
                         help="Directory for all products (default: alongside the frames).")
-    parser.add_argument("--pattern", default="*.fits.bz2", help="Glob for input frames.")
+    parser.add_argument("--pattern", default=None,
+                        help="Glob for input frames (default: *.fits.fz and *.fits.bz2).")
     parser.add_argument("--sun-alt-max", type=float, default=-12.0,
                         help="Night is the Sun below this altitude (deg). No Moon cut is applied.")
     parser.add_argument("--sb-aperture-radius", type=float,
@@ -701,7 +694,8 @@ def alcor_process_archive_cli():
                         help="Explicit night directory names instead of scanning.")
     parser.add_argument("--reverse", action="store_true",
                         help="Process newest nights first.")
-    parser.add_argument("--pattern", default="*.fits.bz2", help="Glob for input frames.")
+    parser.add_argument("--pattern", default=None,
+                        help="Glob for input frames (default: *.fits.fz and *.fits.bz2).")
     parser.add_argument("--min-age", type=float, default=ALCOR_ARCHIVE_MIN_AGE,
                         help="Hours a night must be unchanged before it is "
                              "processed. The archive syncs from the camera host, "
@@ -882,7 +876,8 @@ def fit_alcor_wcs_cli():
         formatter_class=argparse.ArgumentDefaultsHelpFormatter,
     )
     parser.add_argument("input_dir", help="Directory containing alcor FITS images.")
-    parser.add_argument("--pattern", default="*.fits.bz2", help="Glob pattern for input files.")
+    parser.add_argument("--pattern", default=None,
+                        help="Glob for input frames (default: *.fits.fz and *.fits.bz2).")
     parser.add_argument("--vmag-limit", type=float, default=4.0, help="Faintest Vmag to use.")
     parser.add_argument("--sun-alt-max", type=float, default=-18.0,
                         help="Use frames with Sun altitude below this (deg).")
@@ -982,7 +977,8 @@ def create_badpix_mask_cli():
                         help="Cap frames used (strided) to bound runtime/scratch.")
     parser.add_argument("--scratch-dir", default=None,
                         help="Directory for the temporary memmap (default: system temp).")
-    parser.add_argument("--pattern", default="*.fits.bz2", help="Glob for input frames.")
+    parser.add_argument("--pattern", default=None,
+                        help="Glob for input frames (default: *.fits.fz and *.fits.bz2).")
     parser.add_argument("--quiet", action="store_true",
                         help="Do not print per-step progress messages.")
     args = parser.parse_args()
@@ -1083,7 +1079,8 @@ def alcor_median_stack_cli():
                         help="Cap frames used (strided) to bound runtime/scratch.")
     parser.add_argument("--scratch-dir", default=None,
                         help="Directory for the temporary memmap (default: system temp).")
-    parser.add_argument("--pattern", default="*.fits.bz2", help="Glob for input frames.")
+    parser.add_argument("--pattern", default=None,
+                        help="Glob for input frames (default: *.fits.fz and *.fits.bz2).")
     parser.add_argument("--quiet", action="store_true",
                         help="Do not print per-step progress messages.")
     args = parser.parse_args()

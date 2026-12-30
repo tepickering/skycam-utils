@@ -178,9 +178,10 @@ ALCOR_EXT_FRAME_SHAPE = (1411, 1422)
 ALCOR_EXT_NFRAMES = 10
 ALCOR_EXT_CADENCE = 27.5          # s between frames, for labelling only
 
-# Instrumental-magnitude window free of BOTH end biases: brighter than -11
-# enters the CMOS non-linear regime, fainter than -9.5 picks up the faint-end
-# bias. See ALCOR_BRIGHT_CUT for the harder limit applied to cal_*/ext_*.
+# Window on the instrumental magnitude a star SHOULD have under a clear sky
+# (expect_*): brighter than -11 enters the CMOS non-linear regime, fainter than
+# -9.5 is too noisy. Never apply it to the measured magnitude, which favours
+# stars that scattered bright. See ALCOR_BRIGHT_CUT for the harder limit applied to cal_*/ext_*.
 ALCOR_EXT_MAG_WINDOW = (-11.0, -9.5)
 
 ALCOR_EXT_MIN_ALTITUDE = 20.0     # matches alcor_star_photometry's default

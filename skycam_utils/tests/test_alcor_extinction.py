@@ -90,7 +90,7 @@ def _synthetic_frames(nframes=10, nstars=400, lost_names=(), seed=1):
             "altitude": alt,
             "azimuth": az,
             "variable": False,
-            "mag_g_ap": -10.2,
+            "mag_g_ap": np.where(lost, np.nan, -10.2 + ext),
             "ext_g_ap": np.where(lost, np.nan, ext),
             "flux_g_ap": flux,
             "sat_g_ap": False,
@@ -136,6 +136,53 @@ def test_extinction_stars_applies_the_magnitude_window():
     measured, _ = alcor_extinction_stars(df)
     assert "star0000" not in measured.index
     assert "star0001" not in measured.index
+
+
+def _noisy_block(true_ext, noise, nstars=400, nframes=10, seed=3):
+    """
+    A block of real-schema photometry: stars of every brightness behind uniform
+    extinction, with sky noise ``noise`` in units of the flux at mag -9.5.
+    """
+    rng = np.random.default_rng(seed)
+    base = _synthetic_frames(nframes=nframes, nstars=nstars)
+    names = base["name"].unique()
+    expect = pd.Series(rng.uniform(-12.0, -8.0, len(names)), index=names)
+    e = base["name"].map(expect).to_numpy()
+    flux = 10 ** (-0.4 * (e + true_ext)) + rng.normal(0, noise * 10 ** 3.8, len(e))
+    flux = np.clip(flux, 0, None)
+    with np.errstate(divide="ignore"):
+        mag = np.where(flux > 0, -2.5 * np.log10(flux), np.nan)
+    return base.assign(flux_g_ap=flux, mag_g_ap=mag, ext_g_ap=mag - e, expect_g=e)
+
+
+@pytest.mark.parametrize("true_ext", [0.0, 0.5, 1.0])
+def test_extinction_is_unbiased_in_noisy_frames(true_ext):
+    """
+    Moonlight and cloud both leave stars near the noise. Selecting them on the
+    measured magnitude, or averaging only the frames that detect them, keeps the
+    ones that scattered bright and reads too little extinction.
+    """
+    measured, _ = alcor_extinction_stars(_noisy_block(true_ext, noise=0.4))
+    assert len(measured) > 100
+    assert measured["ext"].median() == pytest.approx(true_ext, abs=0.04)
+
+
+def test_extinction_counts_the_frames_a_star_is_missing_from():
+    df = _synthetic_frames(nframes=10, nstars=40).assign(expect_g=-10.2, ext_g_ap=0.0)
+    gone = (df["name"] == "star0000") & (df.groupby("name").cumcount() < 5)
+    df.loc[gone, ["flux_g_ap", "mag_g_ap", "ext_g_ap"]] = [0.0, np.nan, np.nan]
+    measured, _ = alcor_extinction_stars(df)
+    # half the light arrived over the block
+    assert measured.loc["star0000", "ext"] == pytest.approx(0.7526, abs=1e-3)
+    assert measured.loc["star0001", "ext"] == pytest.approx(0.0)
+
+
+def test_lost_stars_are_only_those_that_should_have_been_seen():
+    df = _synthetic_frames(nframes=10, nstars=60, lost_names=["star0000", "star0001"])
+    df["expect_g"] = -10.2
+    df.loc[df["name"] == "star0001", "expect_g"] = -8.0
+    _, lost = alcor_extinction_stars(df)
+    assert set(lost.index) == {"star0000"}
 
 
 def test_resolve_column_accepts_both_schemas():

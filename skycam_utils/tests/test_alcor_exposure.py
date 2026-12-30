@@ -60,6 +60,16 @@ def test_calibration_uses_each_rows_exposure_and_gain():
     assert old["ext_g"].iloc[0] == pytest.approx(out["ext_g"].iloc[0])
 
 
+def test_expected_magnitude_is_what_a_clear_sky_would_give():
+    df = pd.DataFrame({"name": "Alterf", "altitude": 60.0, "mag_g": [-10.5, np.nan, -9.5],
+                       "exposure": [20.0, 20.0, 10.0], "gain": 250.0})
+    out = alcor_calibrate_photometry(df, time=TIME)
+    np.testing.assert_allclose((out["mag_g"] - out["ext_g"])[[0, 2]], out["expect_g"][[0, 2]])
+    # known even where the star was not detected, and fainter in a short exposure
+    assert out["expect_g"].iloc[1] == pytest.approx(out["expect_g"].iloc[0])
+    assert out["expect_g"].iloc[2] - out["expect_g"].iloc[0] == pytest.approx(0.7526, abs=1e-4)
+
+
 def test_bright_cut_stays_on_the_measured_counts():
     # the CMOS non-linearity depends on the counts recorded, not the exposure
     df = pd.DataFrame({"name": "Alterf", "altitude": 60.0, "mag_g": [-12.0, -12.6],

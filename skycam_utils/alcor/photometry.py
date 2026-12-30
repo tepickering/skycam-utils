@@ -502,8 +502,12 @@ def alcor_calibrate_photometry(df, time=None, blend=True, flat=True,
         the altitude flat that was subtracted (0 with ``flat=False``).
     ``zp_{band}``
         the zeropoint applied, including the camera's throughput at that time.
-        Its presence also marks the row as calibrated by this version, which is
-        how :func:`alcor_extinction_stars` recognises older CSVs to recalibrate.
+    ``expect_{band}``
+        the instrumental magnitude the star should have in this frame with no
+        extinction, so ``ext = mag - expect``. Defined whether or not the star
+        was detected, which makes it the unbiased thing to select stars on. Its
+        presence also marks the row as calibrated by this version, which is how
+        :func:`alcor_extinction_stars` recognises older CSVs to recalibrate.
 
     Zeropoints come from :func:`alcor_zeropoint` at ``time`` when given, else per
     row from an ``OBSTIME`` column when present, else the latest one. Star names come from a ``name`` column when
@@ -555,13 +559,14 @@ def alcor_calibrate_photometry(df, time=None, blend=True, flat=True,
         bv_band = np.where(np.isfinite(bv), bv, 0.0) if flat_color else bv
         alt_flat = (alcor_altitude_flat(altitude, band) if flat
                     else np.zeros(len(df)))
+        offset = (exposure_term - ALCOR_AIRMASS_TERM * airmass - alt_flat
+                  + zp[band] + color[band] * bv_band)
         for col in (f"mag_{band}", f"mag_{band}_ap", f"mag_{band}_gauss"):
             if col not in df.columns:
                 continue
             suffix = col[len(f"mag_{band}"):]
             instr = df[col].to_numpy(dtype=float)
-            cal = (instr + exposure_term - ALCOR_AIRMASS_TERM * airmass - alt_flat
-                   + zp[band] + color[band] * bv_band)
+            cal = instr + offset
             cal = np.where(np.isfinite(instr) & (instr > ALCOR_BRIGHT_CUT),
                            cal, np.nan)
             df[f"cal_{band}{suffix}"] = cal
@@ -569,6 +574,7 @@ def alcor_calibrate_photometry(df, time=None, blend=True, flat=True,
         df[f"blend_{band}"] = terms[band]
         df[f"flat_{band}"] = alt_flat
         df[f"zp_{band}"] = zp[band]
+        df[f"expect_{band}"] = catmag[band] + terms[band] - offset
     return df
 
 

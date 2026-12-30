@@ -175,15 +175,19 @@ def alcor_extinction_stars(df, band="g", method="ap",
     Returns ``(measured, lost)``:
 
     ``measured``
-        indexed by star name, with ``az``, ``alt``, ``ext`` (the mean over the
-        block) and ``n`` (frames contributing). Restricted to non-variable,
-        unsaturated stars inside ``mag_window`` -- the instrumental-magnitude
-        range free of both the bright-star CMOS non-linearity and the faint-end
-        bias -- above ``min_altitude``, seen in at least ``min_frames`` frames.
+        indexed by star name, with ``az``, ``alt``, ``ext`` (from the light
+        received over the whole block, counting frames that missed the star as
+        none) and ``n`` (frames that detected it). Restricted to non-variable,
+        unsaturated stars above ``min_altitude`` seen in at least ``min_frames``
+        frames, whose EXPECTED clear-sky magnitude (``expect_<band>``) is inside
+        ``mag_window`` -- bright enough to be well measured, faint enough to
+        avoid the CMOS non-linearity. The measured magnitude is not used: under
+        cloud or moonlight it favours stars that scattered bright, which reads
+        as too little extinction.
     ``lost``
-        stars with no detection at all in at least ``lost_min_frames`` frames
-        of the block. These have no extinction value, only a position; the
-        extinction there is a lower limit.
+        stars of that same expected brightness missed in at least
+        ``lost_min_frames`` frames and not measured. These have no extinction
+        value, only a position; the extinction there is a lower limit.
 
     Variables are excluded because a variable has no single catalog magnitude,
     so its ``ext`` is NaN by construction -- differencing against a catalog
@@ -196,15 +200,16 @@ def alcor_extinction_stars(df, band="g", method="ap",
     false *negative* extinction -- or, if fully hidden, a false lost star.
     ``None`` disables the cut; ``0`` drops only stars on not-sky pixels.
 
-    Photometry written before the time-dependent zeropoint (no ``zp_<band>``
-    column, which includes everything from before the altitude flat and the
+    Photometry without an ``expect_<band>`` column (which includes everything
+    from before the time-dependent zeropoint, the altitude flat and the
     aperture-blending correction) is recalibrated here first, so a map from an
     old CSV gets the current zeropoints, blend term and flat together. CSVs from before the blend
     correction were also measured without frame registration, so their blend
     terms assume a centred aperture that may have sat 1-2 px off; re-measure the
     frames for the exact value.
     """
-    legacy = (f"zp_{band}" not in df.columns and "altitude" in df.columns
+    expect_col = f"expect_{band}"
+    legacy = (expect_col not in df.columns and "altitude" in df.columns
               and any(c.startswith(f"cal_{band}") for c in df.columns))
     if legacy:
         df = alcor_calibrate_photometry(df)
@@ -228,30 +233,40 @@ def alcor_extinction_stars(df, band="g", method="ap",
         if dist is not None:
             work = work[dist > horizon_margin]
 
-    usable = (np.isfinite(work[ext_col])
-              & work[mag_col].between(*mag_window))
-    good = work[usable]
-    grouped = good.groupby("_name", sort=False)
-    measured = pd.DataFrame({
+    detected = np.isfinite(work[ext_col]) & (work[flux_col] > 0)
+    missing = ~(work[flux_col] > 0)
+    # Select on the brightness each star SHOULD have, never on the measured one:
+    # near the noise, a measured cut keeps the stars that scattered bright.
+    if expect_col in work.columns:
+        expect = work[expect_col]
+    else:
+        expect = work[mag_col] - work[ext_col]
+    expect = expect.groupby(work["_name"]).transform("mean")
+    in_window = expect.between(*mag_window)
+    if expect_col not in work.columns:
+        in_window |= expect.isna() & missing    # never seen, brightness unknown
+
+    # Average the light, with a non-detection as none: averaging only the frames
+    # that detect a star would again keep the bright scatter.
+    keep = in_window & (detected | missing)
+    work = work[keep].assign(
+        _detected=detected[keep],
+        _through=np.where(detected[keep], 10 ** (-0.4 * work.loc[keep, ext_col]), 0.0))
+    grouped = work.groupby("_name", sort=False)
+    stars = pd.DataFrame({
         "az": grouped["azimuth"].mean(),
         "alt": grouped["altitude"].mean(),
-        "ext": grouped[ext_col].mean(),
-        "n": grouped.size(),
+        "through": grouped["_through"].mean(),
+        "n": grouped["_detected"].sum(),
+        "nlost": grouped.size() - grouped["_detected"].sum(),
     })
-    measured = measured[measured["n"] >= min_frames]
-
-    missing = work[(work[flux_col] <= 0) | ~np.isfinite(work[flux_col])]
-    grouped = missing.groupby("_name", sort=False)
-    lost = pd.DataFrame({
-        "az": grouped["azimuth"].mean(),
-        "alt": grouped["altitude"].mean(),
-        "n": grouped.size(),
-    })
-    lost = lost[lost["n"] >= lost_min_frames]
-    # A star can be measured in some frames of the block and lost in others;
-    # keep it as a measurement, since a real value beats a lower limit.
-    lost = lost[~lost.index.isin(measured.index)]
-
+    is_measured = stars["n"] >= min_frames
+    measured = stars[is_measured].assign(
+        ext=lambda s: -2.5 * np.log10(s["through"]))[["az", "alt", "ext", "n"]]
+    # A star seen in some frames and lost in others is a measurement; only one
+    # that is (nearly) never seen is left as a lower limit.
+    lost = stars[~is_measured & (stars["nlost"] >= lost_min_frames)]
+    lost = lost[["az", "alt", "nlost"]].rename(columns={"nlost": "n"})
     return measured, lost
 
 
@@ -367,8 +382,8 @@ def _extinction_header(wcs, measured, lost, times, band, method,
     header["EXTMETH"] = (str(method), "aperture or gaussian photometry")
     header["KERNSIG"] = (float(kernel_sigma), "smoothing kernel sigma (deg)")
     header["MINWT"] = (float(min_weight), "min summed kernel weight per cell")
-    header["MAGLO"] = (float(mag_window[0]), "bright end of the usable window")
-    header["MAGHI"] = (float(mag_window[1]), "faint end of the usable window")
+    header["MAGLO"] = (float(mag_window[0]), "bright end of the expected-mag window")
+    header["MAGHI"] = (float(mag_window[1]), "faint end of the expected-mag window")
     header["PIXSCALE"] = (_pixels_per_degree(wcs), "radial plate scale (px/deg)")
     header["HORMARG"] = ("none" if horizon_margin is None else float(horizon_margin),
                          "stars this near not-sky dropped (px)")

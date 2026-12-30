@@ -99,7 +99,7 @@ and pixels with raw G ``>= ALCOR_SB_SATURATION`` are blanked to ``NaN``; unlike
 the display renderer there is **no altitude floor** by default — every on-sky
 pixel keeps its calibrated value, and ``--horizon-mask`` is the only geometric
 masking. The header carries ``BUNIT = 'mag/arcsec2'`` plus provenance keywords
-(``ZP_G``, ``ZP_EPOCH``, ``EXPOSURE``, ``CALIBEXP``, ``SATLEVEL``, ``HORIZMSK``).
+(``ZP_G``, ``ZP_EPOCH``, ``THROUGHP``, ``EXPOSURE``, ``CALIBEXP``, ``SATLEVEL``, ``HORIZMSK``).
 The default output path replaces the input extension with ``_sb.fits``.
 
 See :doc:`reference/index` for the full :mod:`skycam_utils.alcor` API.

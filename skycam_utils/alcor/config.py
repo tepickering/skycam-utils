@@ -1,6 +1,10 @@
 """Camera constants, per-epoch WCS calibrations, and photometric zeropoints."""
 
+import csv
+import os
+from functools import lru_cache
 from importlib.resources import files
+from pathlib import Path
 
 import numpy as np
 from astropy.time import Time
@@ -397,8 +401,10 @@ ALCOR_AXIS_TILT = _LATEST_CALIBRATION["axis_tilt"]
 # ALCOR_ZEROPOINT_BANDS). G->V is essentially color-flat; R and B carry sizeable
 # B-V color terms set by the instrument bandpasses. The zeropoints were fit with
 # ALCOR_AIRMASS_TERM held fixed, so the term and the zeropoints are a matched
-# set. Add a new epoch like ALCOR_CALIBRATIONS and the nearest epoch in time is
-# used (see alcor_zeropoint). Derived by claude_docs/scripts/zeropoint_calib.py.
+# set. From 2025-01 on the 2026-05-19 entry is the reference and the camera's
+# measured nightly throughput is added to it (see alcor_zeropoint and
+# throughput.py), so a new night needs a row in data/alcor_throughput.csv, not a
+# new epoch here. Derived by claude_docs/scripts/zeropoint_calib.py.
 # `epoch` is the calibration night (UT, not local night -- do not "fix" it).
 #
 # They are DE-BLENDED zeropoints (zeropoint_calib.py --blend, 2026-10-14): the
@@ -410,11 +416,11 @@ ALCOR_AXIS_TILT = _LATEST_CALIBRATION["axis_tilt"]
 # to 0.097 on 2026-10-14), with R and B improving similarly.
 #   2026-05-19  refit on registered-equivalent photometry (that night's image
 #               offset was ~0 px, so its archived CSVs were already centred).
-#   2026-10-15  new, from registered photometry of the clear 2026-10-14 night.
-#               ~0.1 mag above May in every band: the dome-throughput drift, not
-#               a calibration change. Nearest-epoch resolution makes this a step
-#               at ~2026-07-31 where the drift is really a ramp; a time-dependent
-#               zeropoint is the proper fix.
+#               The reference epoch for the throughput table.
+#   (A 2026-10-15 epoch, ~0.1 mag above May, was dropped when the throughput
+#               table replaced it: that night followed several wet days and was
+#               one of the most sensitive on record, so later nights read ~0.06
+#               mag too much extinction.)
 #   2024-09-05  its night (2024-09-04) is not on any mounted volume, so it was
 #               NOT refit: it is shifted by the 2026-05-19 blend-vs-no-blend
 #               difference (zp r -0.111 g -0.098 b -0.061; color r +0.049
@@ -430,10 +436,6 @@ ALCOR_ZEROPOINTS = [
      "r": {"zp": 14.521, "color_coeff": -0.287},
      "g": {"zp": 15.331, "color_coeff": -0.022},
      "b": {"zp": 14.961, "color_coeff": 0.415}},
-    {"epoch": "2026-10-15",
-     "r": {"zp": 14.618, "color_coeff": -0.285},
-     "g": {"zp": 15.429, "color_coeff": -0.013},
-     "b": {"zp": 15.058, "color_coeff": 0.422}},
 ]
 
 # instrument channel -> catalog Johnson band measured against
@@ -441,26 +443,105 @@ ALCOR_ZEROPOINT_BANDS = {"r": "R", "g": "V", "b": "B"}
 
 
 
+# The entry of ALCOR_ZEROPOINTS the nightly throughput table is relative to.
+ALCOR_ZEROPOINT_REFERENCE = next(
+    z for z in ALCOR_ZEROPOINTS if z["epoch"] == "2026-05-19")
+
+# Added to the reference zeropoint along with the throughput. The table is
+# measured on a few isolated stars; these put the median ext_* of ALL extinction
+# stars at zero on clear, haze-free nights.
+ALCOR_THROUGHPUT_LEVEL = {"r": -0.017, "g": 0.007, "b": -0.025}
+
+# Nights either side whose median is taken as a night's throughput, and the
+# fewest nights to use (the nearest ones fill in where nights are sparse).
+ALCOR_THROUGHPUT_SMOOTH_DAYS = 5
+ALCOR_THROUGHPUT_SMOOTH_NIGHTS = 3
+
+
+def alcor_throughput_file():
+    """The nightly throughput table: ``$ALCOR_THROUGHPUT_FILE`` or the packaged one."""
+    env = os.environ.get("ALCOR_THROUGHPUT_FILE")
+    return Path(env) if env else Path(str(_DATA_ROOT / "alcor_throughput.csv"))
+
+
+@lru_cache(maxsize=4)
+def _load_throughput(path, mtime_ns):
+    """``(jd, throughput)`` arrays, smoothed; ``mtime_ns`` only keys the cache."""
+    nights, values = [], []
+    with open(path) as f:
+        for row in csv.DictReader(line for line in f if not line.startswith("#")):
+            nights.append(row["night"])
+            values.append(float(row["throughput"]))
+    if not nights:
+        return np.array([]), np.array([])
+    # a night directory is named for its local evening: local midnight is 07 UT next day
+    jd = Time([f"{n}T00:00:00" for n in nights], scale="utc").jd + 1 + 7 / 24
+    values = np.asarray(values)
+    order = np.argsort(jd)
+    jd, values = jd[order], values[order]
+    smooth = np.empty(len(jd))
+    for i, center in enumerate(jd):
+        dist = np.abs(jd - center)
+        near = dist <= ALCOR_THROUGHPUT_SMOOTH_DAYS + 0.01
+        if near.sum() < ALCOR_THROUGHPUT_SMOOTH_NIGHTS:
+            near = np.argsort(dist, kind="stable")[:ALCOR_THROUGHPUT_SMOOTH_NIGHTS]
+        smooth[i] = np.median(values[near])
+    return jd, smooth
+
+
+def _throughput_curve():
+    path = alcor_throughput_file()
+    return _load_throughput(str(path), path.stat().st_mtime_ns)
+
+
+def _zeropoint_arrays(jd):
+    """
+    ``(zp, color, epoch, throughput)`` at each ``jd``; the first two are
+    ``{band: ndarray}``. The one place that decides which zeropoint applies.
+    """
+    jd = np.atleast_1d(np.asarray(jd, dtype=float))
+    nights, curve = _throughput_curve()
+    others = [z for z in ALCOR_ZEROPOINTS if z is not ALCOR_ZEROPOINT_REFERENCE]
+    entries = [ALCOR_ZEROPOINT_REFERENCE] + others
+    # the reference spans the whole table and everything after it
+    dist = np.vstack([np.maximum(nights[0] - jd, 0.0) if len(nights) else np.zeros(len(jd))]
+                     + [np.abs(jd - Time(z["epoch"], scale="utc").jd) for z in others])
+    if len(nights):
+        dist[0][jd >= nights[0]] = -1.0
+    pick = np.argmin(dist, axis=0)
+    throughput = np.interp(jd, nights, curve) if len(nights) else np.zeros(len(jd))
+    throughput = np.where(pick == 0, throughput, 0.0)
+    zp, color = {}, {}
+    for band in ALCOR_ZEROPOINT_BANDS:
+        zp[band] = (np.array([z[band]["zp"] for z in entries])[pick] + throughput
+                    + np.where(pick == 0, ALCOR_THROUGHPUT_LEVEL[band], 0.0))
+        color[band] = np.array([z[band]["color_coeff"] for z in entries])[pick]
+    return zp, color, np.array([z["epoch"] for z in entries])[pick], throughput
+
+
 def alcor_zeropoint(time=None):
     """
-    Return the photometric-zeropoint dict whose epoch is nearest ``time``.
+    Return the photometric zeropoint of each band at ``time``.
 
-    Mirrors :func:`alcor_calibration`: ``time`` is an astropy ``Time`` (an exact
-    tie resolves to the more recent epoch), and ``time=None`` returns the most
-    recent epoch. The returned dict is a deep-enough copy that its per-band
-    sub-dicts may be mutated freely without corrupting the table.
+    ``{"epoch", "throughput", "r": {"zp", "color_coeff"}, "g": ..., "b": ...}``.
+    From the first night of the throughput table on, ``zp`` is the reference
+    zeropoint (:data:`ALCOR_ZEROPOINT_REFERENCE`) plus the camera's ``throughput``
+    at that time (mag, the same in every band): the table's nightly values,
+    median-smoothed and interpolated. After the table's last night the last value
+    is held, so keep the table current with ``alcor_throughput_table``. Before
+    the table, the nearest of its start and the older :data:`ALCOR_ZEROPOINTS`
+    entries applies, the latter with ``throughput`` 0. ``time=None`` means the
+    latest value. The returned dict may be mutated freely.
     """
-    epochs = [(Time(z["epoch"], scale="utc"), z) for z in ALCOR_ZEROPOINTS]
-    if time is None:
-        chosen = max(epochs, key=lambda e: e[0].jd)[1]
-    else:
-        jds = np.array([e[0].jd for e in epochs])
-        dt = np.abs(jds - Time(time).jd)
-        # primary: smallest |dt|; tie-break: largest jd (more recent)
-        order = np.lexsort((-jds, dt))
-        chosen = epochs[order[0]][1]
-    return {key: (dict(value) if isinstance(value, dict) else value)
-            for key, value in chosen.items()}
+    jd = np.inf if time is None else Time(time).jd
+    if not np.isfinite(jd):
+        nights, _ = _throughput_curve()
+        jd = nights[-1] if len(nights) else Time(ALCOR_ZEROPOINT_REFERENCE["epoch"]).jd
+    zp, color, epoch, throughput = _zeropoint_arrays(jd)
+    result = {"epoch": str(epoch[0]), "throughput": float(throughput[0])}
+    for band in ALCOR_ZEROPOINT_BANDS:
+        result[band] = {"zp": float(zp[band][0]), "color_coeff": float(color[band][0])}
+    return result
 
 
 

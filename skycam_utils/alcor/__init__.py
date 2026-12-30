@@ -70,6 +70,12 @@ from .config import (  # noqa: F401
     ALCOR_AXIS_TILT,
     ALCOR_ZEROPOINTS,
     ALCOR_ZEROPOINT_BANDS,
+    ALCOR_ZEROPOINT_REFERENCE,
+    ALCOR_THROUGHPUT_LEVEL,
+    ALCOR_THROUGHPUT_SMOOTH_DAYS,
+    ALCOR_THROUGHPUT_SMOOTH_NIGHTS,
+    alcor_throughput_file,
+    _zeropoint_arrays,
     alcor_zeropoint,
     ALCOR_PRESSURE,
     ALCOR_TEMPERATURE,
@@ -179,6 +185,13 @@ from .photometry import (  # noqa: F401
     alcor_star_photometry,
     collect_alcor_photometry,
 )
+from .throughput import (  # noqa: F401
+    ALCOR_THROUGHPUT_STARS,
+    _rollup_star_rows,
+    alcor_night_throughput,
+    update_alcor_throughput_table,
+)
+
 from .display import (  # noqa: F401
     _alcor_display_rgb,
     _alcor_zenith_crop_bounds,
@@ -305,6 +318,7 @@ from .cli import (  # noqa: F401
     create_badpix_consensus_masks_cli,
     alcor_median_stack_cli,
     create_horizon_mask_cli,
+    alcor_throughput_table_cli,
 )
 
 __all__ = [
@@ -369,10 +383,15 @@ __all__ = [
     "ALCOR_EXT_VMAX",
     "ALCOR_TANGENTIAL_COEFFS",
     "ALCOR_TEMPERATURE",
+    "ALCOR_THROUGHPUT_LEVEL",
+    "ALCOR_THROUGHPUT_SMOOTH_DAYS",
+    "ALCOR_THROUGHPUT_SMOOTH_NIGHTS",
+    "ALCOR_THROUGHPUT_STARS",
     "ALCOR_XCEN",
     "ALCOR_YCEN",
     "ALCOR_ZEROPOINTS",
     "ALCOR_ZEROPOINT_BANDS",
+    "ALCOR_ZEROPOINT_REFERENCE",
     "ArchiveLedger",
     "FINGERPRINT_KEYS",
     "LEDGER_VERSION",
@@ -451,6 +470,9 @@ __all__ = [
     "plot_alcor_extinction_fits",
     "alcor_extinction_map_cli",
     "alcor_extinction_movie_cli",
+    "alcor_night_throughput",
+    "alcor_throughput_file",
+    "alcor_throughput_table_cli",
     "plot_alcor_extinction_fits_cli",
     "plot_alcor_sky_brightness",
     "plot_alcor_sky_brightness_cli",
@@ -462,4 +484,5 @@ __all__ = [
     "save_alcor_sb_keogram_fits",
     "save_alcor_sb_keogram_plot",
     "select_dark_frames",
+    "update_alcor_throughput_table",
 ]

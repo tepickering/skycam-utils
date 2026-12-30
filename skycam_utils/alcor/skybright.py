@@ -296,6 +296,7 @@ def _alcor_sb_fits_header(wcs, time, exposure, saturation, horizon_mask):
     header["BUNIT"] = ("mag/arcsec2", "observed V surface brightness")
     header["ZP_G"] = (zp["g"]["zp"], "G->V zeropoint applied (mag)")
     header["ZP_EPOCH"] = (zp["epoch"], "ALCOR_ZEROPOINTS epoch used")
+    header["THROUGHP"] = (round(zp["throughput"], 4), "camera throughput included in ZP_G (mag)")
     header["EXPOSURE"] = (exposure, "frame exposure (s)")
     header["CALIBEXP"] = (ALCOR_CALIB_EXPTIME, "reference exposure for counts (s)")
     header["SATLEVEL"] = (

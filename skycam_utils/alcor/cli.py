@@ -45,6 +45,7 @@ from .keogram import (
     save_alcor_keogram_plot
 )
 from .night import alcor_process_night
+from .recalibrate import alcor_recalibrate_archive
 from .archive import (
     ALCOR_ARCHIVE_MAX_CONSECUTIVE_FAILURES, ALCOR_ARCHIVE_MIN_AGE,
     alcor_archive_status, alcor_process_archive
@@ -1156,3 +1157,32 @@ def alcor_throughput_table_cli():
         args.products_dir, output=args.output, start=args.start, end=args.end,
         rebuild=args.rebuild, workers=args.workers, log=log)
     print(f"{path}: {len(new)} night(s) measured, {len(table)} in the table")
+
+
+
+def alcor_recalibrate_archive_cli():
+    """Command-line entry point: bring archived products to the current calibration."""
+    parser = argparse.ArgumentParser(
+        description="Recalibrate archived night products (photometry rollup, "
+                    "sky_brightness.csv, sky-brightness keogram) from their stored "
+                    "measurements. No image is re-measured. Per-frame *_phot.csv files "
+                    "are left as they are, and nights already current are skipped.")
+    parser.add_argument("products_dir", help="alcor_process_archive output directory.")
+    parser.add_argument("raw_dir", help="Raw archive, for the gain in the frame headers.")
+    where = parser.add_mutually_exclusive_group(required=True)
+    where.add_argument("-o", "--out-dir", default=None,
+                       help="Write <out-dir>/<night>/ and leave the products alone.")
+    where.add_argument("--in-place", action="store_true", help="Replace the products.")
+    parser.add_argument("--nights", nargs="+", default=None, metavar="YYYY-MM-DD")
+    parser.add_argument("--start", default=None, metavar="YYYY-MM-DD")
+    parser.add_argument("--end", default=None, metavar="YYYY-MM-DD")
+    parser.add_argument("--workers", type=int, default=3,
+                        help="Nights at once, ~3 GB of memory each (default: 3).")
+    args = parser.parse_args()
+    results, failures = alcor_recalibrate_archive(
+        args.products_dir, args.raw_dir, out_dir=args.out_dir, nights=args.nights,
+        start=args.start, end=args.end, workers=args.workers,
+        log=lambda message: print(message, flush=True))
+    print(f"{len(results)} night(s) recalibrated, {len(failures)} failed")
+    if failures:
+        sys.exit(1)

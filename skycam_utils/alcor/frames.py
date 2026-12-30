@@ -10,6 +10,7 @@ Frames are ``.fits.bz2`` up to the night of 2026-12-31 and Rice-compressed
   behind an empty primary, where a missing keyword silently reads as a default.
 """
 
+import bz2
 from pathlib import Path
 
 from astropy.io import fits
@@ -73,7 +74,33 @@ def read_alcor_frame(filename):
         return hdu.data, hdu.header
 
 
+def _read_bz2_header(filename, chunk=262144):
+    """
+    The primary header of a ``.bz2`` file from its first compressed block, or
+    None if it does not parse. astropy decompresses the whole file for this.
+    """
+    end = b"END" + b" " * 77
+    unzip = bz2.BZ2Decompressor()
+    text = b""
+    try:
+        with open(filename, "rb") as f:
+            while data := f.read(chunk):
+                text += unzip.decompress(data)
+                for i in range(0, len(text) - 79, 80):
+                    if text[i:i + 80] == end:
+                        return fits.Header.fromstring(text[:i + 80].decode("ascii"))
+                    if i > 2880 * 100:
+                        return None
+    except (EOFError, ValueError):
+        pass
+    return None
+
+
 def read_alcor_header(filename):
     """Return the header that describes a frame's image, without reading pixels."""
+    if str(filename).endswith(".bz2"):
+        header = _read_bz2_header(filename)
+        if header is not None and header.get("NAXIS", 0) > 0:
+            return header
     with fits.open(filename) as hdul:
         return _image_hdu(hdul).header

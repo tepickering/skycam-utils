@@ -15,7 +15,7 @@ from ..astrometry import MMT_LOCATION
 
 from .config import (
     ALCOR_SB_APERTURE_RADIUS, ALCOR_SB_BEST_COLUMNS,
-    ALCOR_SB_BEST_MIN_ALTITUDE, ALCOR_SB_TARGETS
+    ALCOR_SB_BEST_MIN_ALTITUDE, ALCOR_SB_TARGETS, _zeropoint_arrays
 )
 from .frames import _alcor_frame_stem, find_alcor_frames, read_alcor_header
 from .timeutils import (
@@ -544,6 +544,8 @@ def alcor_process_night(night_dir, out_dir=None, pattern=None,
         })
         for name in list(targets) + list(ALCOR_SB_BEST_COLUMNS):
             summary[name] = [vals[name] for vals in values]
+        # the zeropoint in those columns, so they can be recalibrated exactly
+        summary["zp_g"] = _zeropoint_arrays(times.jd)[0]["g"]
         summary = summary.sort_values("OBSTIME", ignore_index=True)
         summary_file = out_dir / "sky_brightness.csv"
         summary.to_csv(summary_file, index=False)

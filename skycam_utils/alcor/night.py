@@ -1,5 +1,6 @@
 """The night-level archive driver that produces a night's data products."""
 
+import gc
 import tempfile
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from pathlib import Path
@@ -101,6 +102,12 @@ def _process_night_frame(task):
     surface-brightness map and the keogram columns need its pixels and the
     per-frame CSV does not carry them.
     """
+    # astropy's Time keeps the exceptions it catches while guessing a format, and
+    # their tracebacks hold every caller's locals, ~160 MB of full-frame arrays a
+    # frame. Only the cycle collector frees those, and it runs on object counts,
+    # not bytes: on Linux a worker grew to 2.5 GB and eight of them exhausted the
+    # camera host. Collecting before each frame holds a worker to ~0.7 GB.
+    gc.collect()
     index, filename, opts = task
     filename = Path(filename)
     zcol = opts["zcol"]
@@ -187,6 +194,7 @@ def _day_keogram_column(task):
     Loads once and takes the night's fixed ``zcol``, so the day keogram and the
     calibrated sky-brightness keogram sample the identical pixel column.
     """
+    gc.collect()    # free the previous frame's arrays; see _process_night_frame
     index, filename, zcol, kwargs = task
     try:
         cube, _, _ = load_alcor_fits(filename, **kwargs)

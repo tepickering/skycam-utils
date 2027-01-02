@@ -1,5 +1,6 @@
 """Raw RGB and calibrated surface-brightness keograms."""
 
+import gc
 import sys
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from importlib.resources import files
@@ -90,6 +91,7 @@ def alcor_keogram(input_dir, pattern=None, workers=1, progress=False, progress_f
 
 
 def _load_alcor_center_column(task):
+    gc.collect()    # free the previous frame's arrays; see night._process_night_frame
     index, filename, kwargs = task
     filename = Path(filename)
     timestamp = read_alcor_header(filename).get("DATE", "")

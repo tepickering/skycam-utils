@@ -1,7 +1,9 @@
 # Licensed under a 3-clause BSD style license - see LICENSE
+import gc
 import os
 import shutil
 import tempfile
+import weakref
 from pathlib import Path
 
 import astropy.units as u
@@ -15,6 +17,7 @@ _MPLCONFIGDIR = Path(tempfile.gettempdir()) / "skycam-utils-matplotlib"
 _MPLCONFIGDIR.mkdir(exist_ok=True)
 os.environ.setdefault("MPLCONFIGDIR", str(_MPLCONFIGDIR))
 
+from skycam_utils.alcor import keogram, night
 from skycam_utils.alcor import (
     ALCOR_SB_APERTURE_RADIUS,
     ALCOR_SB_BEST_MIN_ALTITUDE,
@@ -474,3 +477,38 @@ def test_keogram_fits_round_trips_row_altitude(tmp_path):
     plain = tmp_path / "plain.fits"
     save_alcor_sb_keogram_fits(np.zeros((25, 4)), times, plain)
     assert _load_row_altitude(plain) is None
+
+
+@pytest.mark.parametrize("worker", ["night", "day_keogram", "keogram"])
+def test_frame_workers_free_the_previous_frame(worker, tmp_path):
+    """
+    Each worker collects reference cycles before loading a frame.
+
+    astropy's Time keeps caught exceptions whose tracebacks hold the callers'
+    full-frame arrays. Left to the collector's own schedule they pile up to
+    ~2.5 GB a worker on Linux, which exhausted the camera host's memory.
+    """
+    class Node:
+        pass
+
+    missing = tmp_path / "2024_09_04__23_51_09.fits.bz2"   # the load may fail
+    opts = {"zcol": 0, "shape": (3, 4, 4), "rgb_column": False,
+            "masks_dir": None}
+    night._init_night_worker({}, None)
+    node = Node()
+    node.cycle = node
+    ref = weakref.ref(node)
+    gc.disable()
+    try:
+        del node
+        assert ref() is not None
+        if worker == "night":
+            assert night._process_night_frame((0, missing, opts))[-1]
+        elif worker == "day_keogram":
+            assert night._day_keogram_column((0, missing, 0, {}))[-1]
+        else:
+            with pytest.raises(OSError):
+                keogram._load_alcor_center_column((0, missing, {}))
+        assert ref() is None
+    finally:
+        gc.enable()
